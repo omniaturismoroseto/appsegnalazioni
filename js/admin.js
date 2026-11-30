@@ -112,7 +112,7 @@ export function renderAdminPanel(page){
   migraBox.appendChild(migraTit);
   const migraNota=document.createElement("p");
   migraNota.style.cssText="font-size:12px;color:var(--text2);margin:0 0 10px;line-height:1.5";
-  migraNota.textContent="Gli account creati prima non hanno un ruolo scritto, e con le regole nuove non leggono niente. Questo assegna loro il ruolo Operatore. Si puo' premere piu' volte.";
+  migraNota.textContent="Gli account creati prima non hanno un ruolo scritto, e con le regole nuove non leggono niente. Questo assegna loro il ruolo Operatore. Si può premere più volte.";
   migraBox.appendChild(migraNota);
   const migraBtn=document.createElement("button");migraBtn.type="button";
   migraBtn.className="btn-primary";migraBtn.style.cssText="width:auto;padding:8px 16px;font-size:13px";

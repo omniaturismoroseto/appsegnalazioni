@@ -1,4 +1,4 @@
-import { FLAG_COLORS, STATIONS, _escapeHtml, isStagioneAttiva, postazionePerNumero, TYPES, WA_NOTIFY, _getAuth, _openNoteModal, _registerContactPush, currentScreen, deleteReport, emergencyContactsRef, flagsData, fmt, getFlags, getReports, render, renderPage, resolveReport, saveFlags, setFlag, stationDevicesData, stationDevicesRef, stationNotesData, stationNotesRef } from "./core.js";
+import { FLAG_COLORS, STATIONS, _escapeHtml, disableOperatorPush, isStagioneAttiva, postazionePerNumero, TYPES, WA_NOTIFY, _getAuth, _openNoteModal, _registerContactPush, currentScreen, deleteReport, emergencyContactsRef, flagsData, fmt, getFlags, getReports, render, renderPage, resolveReport, saveFlags, setFlag, stationDevicesData, stationDevicesRef, stationNotesData, stationNotesRef } from "./core.js";
 import { refreshMarkers } from "./map.js";
 import { CHILD_ESCALATE_MIN } from "./pages-public.js";
 import { renderChatPanel } from "./chat.js";
@@ -27,7 +27,13 @@ export function renderDashboard(page){
       window.currentRole=null;window.newReportCount=0;
       _sentrySetTag("role","public");
       try{localStorage.removeItem("omnia_op_auth");}catch(e){}
-      try{var _ao=_getAuth();if(_ao)_ao.signOut();}catch(e){}
+      // Prima si spengono le push di questo telefono, poi si esce: dopo il
+      // signOut le regole non lascerebbero piu' toccare la sua riga in
+      // operatorTokens, e il telefono continuerebbe a ricevere le
+      // segnalazioni di chi non e' piu' collegato.
+      disableOperatorPush().catch(function(){}).then(function(){
+        try{var _ao=_getAuth();if(_ao)_ao.signOut();}catch(e){}
+      });
       window.currentRole=null;
       render("home");
     }
@@ -76,7 +82,11 @@ export function renderDashboard(page){
   const externalChatAllowed=window.userRole==="admin"||window.userRole==="coordinator"||window.userRole==="cp"||window.userRole==="forze_ordine";
   const tabs=[["segnalazioni","Segnalazioni"],["bandiere","Bandiere"],["note","\u26a0\ufe0f Note"]];
   if(chatAllowed)tabs.push(["chat","\ud83d\udcac Chat"]);
-  tabs.push(["dispositivi","\ud83d\udcf1 Dispositivi"]);
+  // Attivare un dispositivo gli consegna i diritti di una postazione (chat
+  // interna, turni) e i contatti di emergenza decidono chi riceve la sirena:
+  // le regole li riservano ad admin e coordinatore, e il tab segue.
+  const devicesAllowed=window.userRole==="admin"||window.userRole==="coordinator";
+  if(devicesAllowed)tabs.push(["dispositivi","\ud83d\udcf1 Dispositivi"]);
   if(externalChatAllowed)tabs.push(["chatEsterna","\ud83c\udf10 Chat esterna"]);
   if(window.isAdmin)tabs.push(["postazioni","\ud83d\udccd Postazioni"]);
   if(window.isAdmin)tabs.push(["admin","\ud83d\udee0\ufe0f Admin"]);
@@ -91,7 +101,10 @@ export function renderDashboard(page){
     if(!chatAllowed){window.activeDashTab="segnalazioni";}
     else{renderChatPanel(page);return;}
   }
-  if(window.activeDashTab==="dispositivi"){renderDispositivi(page);return;}
+  if(window.activeDashTab==="dispositivi"){
+    if(!devicesAllowed){window.activeDashTab="segnalazioni";}
+    else{renderDispositivi(page);return;}
+  }
   if(window.activeDashTab==="chatEsterna"){
     if(!externalChatAllowed){window.activeDashTab="segnalazioni";}
     else{renderChatPanel(page,{channel:"external"});return;}
@@ -157,7 +170,10 @@ export function renderDashboard(page){
       }
     }
     const nt=document.createElement("p");nt.style.cssText="font-size:13px;line-height:1.5;margin-bottom:4px";nt.textContent=r.notes;body.appendChild(nt);
-    if(r.photo){const imgWrap=document.createElement("div");imgWrap.style.cssText="position:relative;display:inline-block;margin:4px 0";const img=document.createElement("img");img.src=r.photo;img.style.cssText="max-width:100%;height:90px;object-fit:cover;border-radius:var(--radius);border:1px solid var(--border);display:block";const dlBtn=document.createElement("a");dlBtn.href=r.photo;dlBtn.download="segnalazione_"+r.id+".jpg";dlBtn.style.cssText="position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.65);color:white;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700;text-decoration:none";dlBtn.textContent="\u2B07\uFE0F";imgWrap.appendChild(img);imgWrap.appendChild(dlBtn);body.appendChild(imgWrap);}
+    // Solo immagini incorporate (data:image/...): un indirizzo esterno
+    // rivelerebbe l'IP di chi guarda, e un "javascript:" nell'href del
+    // pulsante di download eseguirebbe codice altrui al clic.
+    if(typeof r.photo==="string"&&r.photo.indexOf("data:image/")===0){const imgWrap=document.createElement("div");imgWrap.style.cssText="position:relative;display:inline-block;margin:4px 0";const img=document.createElement("img");img.src=r.photo;img.style.cssText="max-width:100%;height:90px;object-fit:cover;border-radius:var(--radius);border:1px solid var(--border);display:block";const dlBtn=document.createElement("a");dlBtn.href=r.photo;dlBtn.download="segnalazione_"+r.id+".jpg";dlBtn.style.cssText="position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.65);color:white;border-radius:5px;padding:3px 7px;font-size:11px;font-weight:700;text-decoration:none";dlBtn.textContent="\u2B07\uFE0F";imgWrap.appendChild(img);imgWrap.appendChild(dlBtn);body.appendChild(imgWrap);}
     // Posizione GPS della segnalazione (apre il navigatore verso il punto esatto)
     if(r.gps&&typeof r.gps.lat==="number"&&typeof r.gps.lng==="number"){
       const gp=document.createElement("div");gp.style.cssText="display:flex;align-items:center;gap:8px;margin:6px 0 2px;flex-wrap:wrap";
@@ -308,7 +324,8 @@ export function renderDispositivi(page){
   contactsSub.style.cssText="padding:0 16px 8px;font-size:11px;color:var(--text3)";
   contactsSub.textContent="Ricevono sempre l'allarme del pulsante EMERGENZA dalle postazioni, oltre alle 2 postazioni più vicine a nord e a sud.";
   panel.appendChild(contactsSub);
-  [["admin","Admin"],["coordinator","Coordinatore"]].forEach(function([roleKey,roleLabel]){
+  // La riga admin la tocca solo l'admin (vedi database.rules.json).
+  (window.isAdmin?[["admin","Admin"],["coordinator","Coordinatore"]]:[["coordinator","Coordinatore"]]).forEach(function([roleKey,roleLabel]){
     var row=document.createElement("div");
     row.style.cssText="padding:8px 16px;border-bottom:1px solid var(--border);display:flex;flex-wrap:wrap;align-items:center;gap:8px";
     var lbl=document.createElement("span");lbl.style.cssText="font-size:12.5px;font-weight:700;min-width:90px";lbl.textContent=roleLabel;

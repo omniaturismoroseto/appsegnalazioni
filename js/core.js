@@ -387,7 +387,23 @@ export function _safeTokenKey(token){
   return btoa(token).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
 
+// L'utente Firebase, aspettando che la sessione salvata sia stata ripristinata:
+// subito dopo il caricamento auth.currentUser e' ancora null anche per chi ha
+// fatto l'accesso ieri, e una riga in operatorTokens scritta in quel momento
+// avrebbe uid null - le regole la rifiutano, e il telefono non riceverebbe
+// niente.
+function _utenteAutenticato(){
+  return new Promise(function(resolve){
+    var a=_getAuth();
+    if(!a)return resolve(null);
+    if(a.currentUser)return resolve(a.currentUser);
+    var off=a.onAuthStateChanged(function(u){off();resolve(u);});
+  });
+}
+
 export async function enableOperatorPush(){
+  const user=await _utenteAutenticato();
+  if(!user){console.log("Push operatore: nessuna sessione");return;}
   if (!("serviceWorker" in navigator) || !("Notification" in window)) {
     console.log("Push non supportate");
     return;
@@ -435,7 +451,7 @@ export async function enableOperatorPush(){
     token: token,
     enabled: true,
     role: "operator",
-    uid: (auth&&auth.currentUser)?auth.currentUser.uid:null,
+    uid: user.uid,
     // Identita' con cui questo dispositivo firma i messaggi in chat: serve al
     // server per non rimandargli la push di un vocale che ha mandato lui.
     chatDeviceId: _chatDeviceId(),
@@ -591,6 +607,10 @@ export const TYPES={
 
 export let suppressHistory=false;
 
+// Lunghezza massima di una nota di postazione: le regole del database
+// (stationNotes) accettano meno di 500 caratteri.
+const NOTA_MAX=500;
+
 // Modal globale per inserimento note — non distrutto dal re-render
 export function _openNoteModal(stationNum, stationName, existingNote){
   var existing=document.getElementById("_noteModal");
@@ -605,6 +625,7 @@ export function _openNoteModal(stationNum, stationName, existingNote){
   var ta=document.createElement("textarea");
   ta.placeholder="Es: Secca pericolosa, corrente laterale...";
   ta.value=existingNote||"";
+  ta.maxLength=NOTA_MAX-1;
   modal.appendChild(ta);
   var btns=document.createElement("div");
   btns.className="note-modal-btns";
@@ -618,8 +639,15 @@ export function _openNoteModal(stationNum, stationName, existingNote){
   saveBtn.addEventListener("click",function(){
     var txt=ta.value.trim();
     if(!txt){alert("Scrivi una nota prima di salvare.");return;}
+    if(txt.length>=NOTA_MAX){alert("La nota è troppo lunga: massimo "+(NOTA_MAX-1)+" caratteri.");return;}
     stationNotesData[String(stationNum)]=txt; // aggiorna locale immediatamente
-    stationNotesRef.child(String(stationNum)).set(txt); // scrivi SOLO questa nota
+    // Scrivi SOLO questa nota. Senza il catch un rifiuto del database restava
+    // muto: la nota compariva salvata qui e non arrivava a nessun altro.
+    stationNotesRef.child(String(stationNum)).set(txt).catch(function(e){
+      // Il valore vero lo rimette l'ascolto su stationNotes: l'SDK annulla
+      // la scrittura rifiutata e lo richiama con il dato del server.
+      alert("Nota NON salvata: "+((e&&e.message)||e));
+    });
     try{var _sn=JSON.parse(localStorage.getItem("fb_stationNotes")||"{}");_sn[String(stationNum)]=txt;localStorage.setItem("fb_stationNotes",JSON.stringify(_sn));}catch(e){}
     overlay.remove();
     refreshMarkers();
@@ -1517,7 +1545,10 @@ export function requestGPS(){
 
 
 window._segnalaPostazione=function(zoneLabel){
-  _checkServiceOrEmergency(function(){window.currentRole="public";window.activeStation=zoneLabel||null;render("submit");});
+  // Un operatore che segnala dalla mappa resta operatore: prima qui il ruolo
+  // diventava "public", la dashboard rimandava al login e gli allarmi
+  // sonori smettevano di suonare.
+  _checkServiceOrEmergency(function(){if(window.currentRole!=="operator")window.currentRole="public";window.activeStation=zoneLabel||null;render("submit");});
 };
 
 

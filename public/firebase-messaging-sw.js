@@ -21,6 +21,11 @@ const messaging = firebase.messaging();
 
 // Messaggi ricevuti mentre l'app NON è in primo piano
 messaging.onBackgroundMessage(function (payload) {
+  // Un messaggio con "notification" (segnalazioni, chat) lo mostra gia'
+  // l'SDK da solo: mostrarlo anche qui produceva due notifiche uguali.
+  // Arrivano qui da mostrare solo i messaggi di soli dati (allarme di
+  // postazione, vocali della chat).
+  if (payload.notification) return;
   // I messaggi station_emergency sono "solo dati" (niente campo "notification":
   // serve per far scattare sempre l'allarme nativo su Android anche con l'app
   // chiusa, vedi functions/index.js e OmniaMessagingService.java). Titolo e
@@ -38,9 +43,9 @@ messaging.onBackgroundMessage(function (payload) {
   const title = isChatAudio ? "🎙️ " + (d.authorLabel || "Chat interna") : (d.title || n.title || "🚨 Omnia — Nuova segnalazione");
   const options = {
     body: isChatAudio ? "Messaggio vocale — tocca per ascoltarlo" : (d.body || n.body || ""),
-    icon: "https://omniaturismoroseto.github.io/appsegnalazioni/icon-192.png",
-    badge: "https://omniaturismoroseto.github.io/appsegnalazioni/icon-192.png",
-    tag: d.reportId ? "report_" + d.reportId : (isStationEmergency ? "station_emergency_" + d.station + "_" + Date.now() : (isChatAudio ? "omnia_chat" : "omnia_report")),
+    icon: "/appsegnalazioni/icon-192-fixed.png",
+    badge: "/appsegnalazioni/icon-192-fixed.png",
+    tag: d.id ? "report_" + d.id : (isStationEmergency ? "station_emergency_" + d.station + "_" + Date.now() : (isChatAudio ? "omnia_chat" : "omnia_report")),
     requireInteraction: d.type === "emergenza" || isStationEmergency,
     vibrate: isStationEmergency ? [500, 200, 500, 200, 500] : [200, 100, 200, 100, 200],
     data: { url: d.url || "https://omniaturismoroseto.github.io/appsegnalazioni/" },

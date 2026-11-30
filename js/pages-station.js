@@ -102,7 +102,7 @@ export function renderAttivazione(page){
   sub.textContent="Questo apparato non è ancora assegnato a una postazione. Invia la richiesta: il centro operativo la approva e il pannello si apre da solo, senza riavviare l'app.";
   wrap.appendChild(sub);
 
-  // Contenitore dedicato: _renderDeviceActivation comincia svuotando cio che
+  // Contenitore dedicato: _renderDeviceActivation comincia svuotando ciò che
   // riceve, quindi passargli il wrap cancellerebbe titolo e spiegazione.
   const box=document.createElement("div");
   wrap.appendChild(box);
