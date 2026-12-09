@@ -294,7 +294,11 @@ function _bollaHtml(m){
       if(!sec)return "";
       return Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
     })();
-    const body=m.type==="audio"
+    // Foto e vocali si cancellano dopo qualche giorno (functions/puliziaChat.js):
+    // il messaggio resta, l'allegato no.
+    const body=m.allegatoScaduto&&(m.type==="audio"||m.type==="photo")
+      ? '<div class="chat-testo chat-scaduto">'+(m.type==="audio"?"🎤 Vocale":"📷 Foto")+' non più disponibile (cancellata in automatico)</div>'
+      : m.type==="audio"
       ? '<div class="chat-audio">'
         +(m.audioData||!m.media
           ?'<audio controls preload="metadata" src="'+_escapeHtml(m.audioData||"")+'"></audio>'

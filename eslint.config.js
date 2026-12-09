@@ -36,7 +36,7 @@ module.exports = [
     },
     rules: {
       "no-undef": "error",
-      "no-unused-vars": ["warn", { args: "none", varsIgnorePattern: "^_" }],
+      "no-unused-vars": ["warn", { args: "none", varsIgnorePattern: "^_", caughtErrors: "none" }],
       "no-var": "off",
       eqeqeq: "off",
       "no-empty": ["warn", { allowEmptyCatch: true }],
@@ -70,7 +70,7 @@ module.exports = [
     },
     rules: {
       "no-undef": "error",
-      "no-unused-vars": ["warn", { args: "none" }],
+      "no-unused-vars": ["warn", { args: "none", caughtErrors: "none" }],
     },
   },
 ];

@@ -1,4 +1,4 @@
-import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, enableOperatorPush, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, auth, callEmergency112, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationDevicesRef, stationMode } from "./core.js";
+import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, enableOperatorPush, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, callEmergency112, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationMode } from "./core.js";
 import { degToCompass, fetchMeteoMarine, knotsFromKmh, renderMeteoCard } from "./meteo.js";
 import { _renderDeviceActivation } from "./device.js";
 import { STATION_APP } from "./core.js";

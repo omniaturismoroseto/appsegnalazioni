@@ -1,4 +1,4 @@
-import { _activateStationMode, registerChrome, registerScreens, render, renderPage, requestGPS, stationDevicesRef } from "./core.js";
+import { _activateStationMode, registerChrome, registerScreens, render, requestGPS, stationDevicesRef } from "./core.js";
 import { _resizeMap, initMap, refreshMarkers, renderHeader, renderMapLegend } from "./map.js";
 import { _showOnboarding, renderConsigliPage, renderDone, renderForecastPage, renderHome, renderInstallPage, renderLogin, renderMinoreBivio, renderMinoreDone, renderMinoreForm, renderOrdinanzePage, renderPartnerPage, renderSubmit } from "./pages-public.js";
 import { renderDashboard } from "./pages-operator.js";

@@ -9,6 +9,7 @@ const { titoloSegnalazione, testoSegnalazione } = require("./titolo.js");
 const { aggiornamentiCopia, copieDaZero } = require("./copiaPostazione.js");
 const { SOGLIA_ACCORPAMENTO, raggruppaPerDestinatario, testoRiepilogo } = require("./riepilogo.js");
 const { uidDaScartare, chiaviDiUid } = require("./tokenOperatori.js");
+const { aggiornamentiPuliziaChat } = require("./puliziaChat.js");
 const { defineSecret } = require("firebase-functions/params");
 const Sentry = require("@sentry/google-cloud-serverless");
 
@@ -917,6 +918,20 @@ exports.purgeOldReports = onSchedule(
       await ricostruisciCopie(rimaste);
     } catch (e) {
       await reportError(e, "purgeOldReports");
+    }
+    // Allegati della chat (foto e vocali) oltre ALLEGATI_TTL_GIORNI: vedi
+    // puliziaChat.js. Separato dal blocco sopra: un errore sulle segnalazioni
+    // non deve bloccare questa pulizia, e viceversa.
+    try {
+      const [msgSnap, mediaSnap] = await Promise.all([
+        admin.database().ref("chat/messages").once("value"),
+        admin.database().ref("chat/media").once("value"),
+      ]);
+      const { updates, rimossi } = aggiornamentiPuliziaChat(msgSnap.val(), mediaSnap.val(), Date.now());
+      if (rimossi > 0) await admin.database().ref("chat").update(updates);
+      console.log("Pulizia allegati chat: " + rimossi + " rimossi");
+    } catch (e) {
+      await reportError(e, "purgeOldReports/chat");
     }
   }
 );

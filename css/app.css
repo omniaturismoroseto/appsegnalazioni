@@ -807,6 +807,7 @@ button.st-striscia{cursor:pointer}
 .chat-autore{font-size:15px;font-weight:800;color:#374151;margin-bottom:3px}
 .chat-autore--postazione{color:#1e40af}
 .chat-testo{font-size:17px;line-height:1.35;color:#111827;white-space:pre-wrap;word-break:break-word}
+.chat-scaduto{font-style:italic;color:#6b7280;font-size:15px}
 .chat-ora{font-size:13.5px;color:#4b5563;margin-top:4px;text-align:right;font-variant-numeric:tabular-nums}
 .chat-badge{font-size:11px;font-weight:700;background:#fef3c7;color:#92400e;border-radius:6px;padding:2px 6px;margin-left:6px;white-space:nowrap}
 /* Il vocale e' il canale piu' usato dopo l'emergenza, e i comandi del lettore
