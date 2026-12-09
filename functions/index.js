@@ -7,6 +7,7 @@ const { postazioneDellaSegnalazione } = require("./instradamento.js");
 const { RUOLI_OPERATORE, RUOLO_BASE, ruoloOperatore, normalizzaRuolo, puoPromuovereAdmin } = require("./ruoli.js");
 const { titoloSegnalazione } = require("./titolo.js");
 const { SOGLIA_ACCORPAMENTO, raggruppaPerDestinatario, testoRiepilogo } = require("./riepilogo.js");
+const { uidDaScartare, chiaviDiUid } = require("./tokenOperatori.js");
 const { defineSecret } = require("firebase-functions/params");
 const Sentry = require("@sentry/google-cloud-serverless");
 
@@ -181,17 +182,25 @@ async function destinatariSegnalazione(data) {
   const tutteLePostazioni = !!(data && data.childCase);
   const postazione = postazioneDellaSegnalazione(data);
 
-  const [operatoriSnap, devicesSnap, contattiSnap, ruoli] = await Promise.all([
+  const [operatoriSnap, devicesSnap, contattiSnap] = await Promise.all([
     admin.database().ref("operatorTokens").once("value"),
     admin.database().ref("stationDevices").once("value"),
     admin.database().ref("config/emergencyContacts").once("value"),
-    ruoliPerUid(),
   ]);
 
+  // Account eliminati o disattivati: i loro dispositivi non si avvisano piu'
+  // (vedi tokenOperatori.js). Se il controllo non riesce, si avvisa come
+  // prima: un avviso in piu' e' meglio di uno in meno.
+  let uidEsclusi = new Set();
+  try {
+    uidEsclusi = await uidDaScartare(operatoriSnap.val(), (ids) => admin.auth().getUsers(ids));
+  } catch (e) {
+    console.warn("Controllo account dei token non riuscito, si avvisano tutti:", e && e.message);
+  }
+
   Object.entries(operatoriSnap.val() || {}).forEach(([chiave, row]) => {
-    // Solo telefoni di account che esistono ancora e hanno un ruolo operativo.
-    if (!row || !row.uid || !ruoloOperatore(ruoli.get(row.uid))) return;
-    if (row.enabled === true && row.token && !percorsi.has(row.token)) {
+    if (row && row.uid && uidEsclusi.has(row.uid)) return;
+    if (row && row.enabled === true && row.token && !percorsi.has(row.token)) {
       percorsi.set(row.token, "operatorTokens/" + chiave);
     }
   });
@@ -1467,12 +1476,18 @@ exports.deleteOperatorAccount = onCall({ region: "europe-west1" }, async (reques
       throw new HttpsError("failed-precondition", "L'account principale non può essere eliminato");
     }
     await admin.auth().deleteUser(uid);
-    // Il telefono di chi non c'e' piu' non deve continuare a ricevere le
-    // segnalazioni (con note e zone) che arrivano agli operatori.
-    const righe = await admin.database().ref("operatorTokens").orderByChild("uid").equalTo(uid).once("value");
-    const via = {};
-    righe.forEach((r) => { via[r.key] = null; });
-    if (Object.keys(via).length) await admin.database().ref("operatorTokens").update(via);
+    // Anche i dispositivi su cui quell'account aveva attivato le notifiche:
+    // senza, continuerebbero a ricevere le segnalazioni (vedi tokenOperatori.js).
+    // L'account e' gia' eliminato: se la pulizia fallisce lo si registra e
+    // basta, ci pensa comunque il filtro in destinatariSegnalazione.
+    try {
+      const righe = (await admin.database().ref("operatorTokens").once("value")).val();
+      const chiavi = chiaviDiUid(righe, uid);
+      await Promise.all(chiavi.map((k) => admin.database().ref("operatorTokens/" + k).remove()));
+      if (chiavi.length) console.log("Account", uid, "eliminato con", chiavi.length, "token di notifica");
+    } catch (e) {
+      await reportError(e, "deleteOperatorAccount: pulizia token");
+    }
     _ruoliCache = null;
     return { ok: true };
   } catch (e) {
