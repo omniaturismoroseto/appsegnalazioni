@@ -18,6 +18,7 @@ function fakeRef() {
     set: () => Promise.resolve(),
     update: () => Promise.resolve(),
     limitToLast: () => fakeRef(),
+    get parent() { return fakeRef(); },
   };
   return ref;
 }

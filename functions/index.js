@@ -1120,6 +1120,11 @@ exports.getChatAudio = onRequest({ region: "europe-west1", cors: false }, async 
     }
     const snap = await admin.database().ref("chat/messages/" + msgId).once("value");
     const data = snap.val();
+    // I vocali nuovi tengono l'audio in chat/media/<id> (vedi chat.js,
+    // _sendChatEntry); quelli vecchi dentro il messaggio.
+    if (data && data.type === "audio" && !data.audioData && data.media === true) {
+      data.audioData = (await admin.database().ref("chat/media/" + msgId + "/data").once("value")).val();
+    }
     if (!data || data.type !== "audio" || !data.audioData) {
       res.status(404).send("messaggio vocale non trovato");
       return;

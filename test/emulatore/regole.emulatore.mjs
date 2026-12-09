@@ -86,6 +86,17 @@ await t("admin scrive in chat", assertSucceeds(set(ref(admin, "chat/messages/m4"
 await t("admin NON si spaccia per postazione", assertFails(set(ref(admin, "chat/messages/m5"), msg({ authorLabel: "P.12", role: "station", station: "12" }))));
 await t("postazione manda un vocale", assertSucceeds(set(ref(st, "chat/messages/m6"), { authorLabel: "P.12", role: "station", station: "12", deviceId: "d", ts: 1, type: "audio", audioData: "data:audio/webm;base64,AA", audioDuration: 3 })));
 await t("campo estraneo in chat rifiutato", assertFails(set(ref(st, "chat/messages/m7"), msg({ authorLabel: "P.12", role: "station", x: 1 }))));
+// allegati della chat in un nodo a parte
+await t("postazione carica l'allegato", assertSucceeds(set(ref(st, "chat/media/m8"), { data: "data:audio/webm;base64,AA", ts: 1 })));
+await t("...e poi il messaggio che lo indica", assertSucceeds(set(ref(st, "chat/messages/m8"), { authorLabel: "P.12", role: "station", station: "12", deviceId: "d", ts: 1, type: "audio", media: true, audioDuration: 3 })));
+await t("messaggio 'media' senza allegato rifiutato", assertFails(set(ref(st, "chat/messages/m9"), { authorLabel: "P.12", role: "station", station: "12", deviceId: "d", ts: 1, type: "audio", media: true, audioDuration: 3 })));
+await t("foto che punta a un allegato audio rifiutata", assertFails(set(ref(st, "chat/messages/m8b"), { authorLabel: "P.12", role: "station", station: "12", deviceId: "d", ts: 1, type: "photo", media: true })));
+await t("allegato che non e' audio o immagine rifiutato", assertFails(set(ref(st, "chat/media/m10"), { data: "javascript:alert(1)", ts: 1 })));
+await t("allegato non si sovrascrive", assertFails(set(ref(st, "chat/media/m8"), { data: "data:audio/webm;base64,BB", ts: 2 })));
+await t("operatore semplice NON scrive allegati", assertFails(set(ref(op, "chat/media/m11"), { data: "data:image/jpeg;base64,AA", ts: 1 })));
+await t("postazione legge un allegato", assertSucceeds(get(ref(st, "chat/media/m8"))));
+await t("cp NON legge allegati della chat interna", assertFails(get(ref(cp, "chat/media/m8"))));
+
 // chat esterna
 await t("cp scrive in chat esterna col proprio ruolo", assertSucceeds(set(ref(cp, "chatEsterna/messages/e1"), msg({ authorLabel: "Rossi (CP)", role: "cp" }))));
 await t("cp NON si firma admin in chat esterna", assertFails(set(ref(cp, "chatEsterna/messages/e2"), msg({ authorLabel: "Rossi", role: "admin" }))));
