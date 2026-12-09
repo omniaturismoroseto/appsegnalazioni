@@ -24,7 +24,7 @@ function pacchettiCitati(html) {
 function pacchettiInUso() {
   // Vanno raccolti sia i <script> sia i <link rel="modulepreload">: la pagina
   // cita il pacchetto condiviso solo come preload, e confrontare i soli script
-  // con tutto cio che la pagina nomina darebbe sempre esito "diverso" - cioe
+  // con tutto ciò che la pagina nomina darebbe sempre esito "diverso" - cioe
   // una ricarica continua.
   const nodi = document.querySelectorAll("script[src], link[href]");
   const trovati = [];

@@ -296,11 +296,15 @@ function _bollaHtml(m){
     })();
     const body=m.type==="audio"
       ? '<div class="chat-audio">'
-        +'<audio controls preload="metadata" src="'+_escapeHtml(m.audioData||"")+'"></audio>'
+        +(m.audioData||!m.media
+          ?'<audio controls preload="metadata" src="'+_escapeHtml(m.audioData||"")+'"></audio>'
+          :'<audio controls preload="metadata" data-media="1"></audio>')
         +(durata?'<span class="chat-durata">'+durata+'</span>':'')
         +'</div>'
       : m.type==="photo"
-      ? '<img class="chat-foto" src="'+_escapeHtml(m.photoData||"")+'" alt="Foto"/>'
+      ? (m.photoData||!m.media
+        ?'<img class="chat-foto" src="'+_escapeHtml(m.photoData||"")+'" alt="Foto"/>'
+        :'<img class="chat-foto" data-media="1" alt="Foto"/>')
       : '<div class="chat-testo">'+_escapeHtml(m.text||"")+'</div>';
     return '<div class="chat-bolla'+(isStation?" chat-bolla--postazione":"")+(directTo?" chat-bolla--diretto":"")+'">'
       +'<div class="chat-autore'+(isStation?" chat-autore--postazione":"")+'">'+_escapeHtml(_etichettaMittente(m))+directBadge+'</div>'
@@ -321,6 +325,12 @@ function _creaBolla(m,list){
   el.querySelectorAll("img,audio").forEach(function(media){
     media.addEventListener("load",function(){_scorriInFondo(list);},{once:true});
     media.addEventListener("loadedmetadata",function(){_scorriInFondo(list);},{once:true});
+    // Allegato nel nodo a parte: si scarica ora che il messaggio e' a schermo.
+    if(media.hasAttribute("data-media")){
+      _caricaMedia(m._id).then(function(d){
+        if(typeof d==="string"&&/^data:(audio|image)\//.test(d))media.src=d;
+      });
+    }
   });
   return el;
 }
@@ -369,6 +379,26 @@ export function inviaInChat(fields,onDone){
   _sendChatEntry(CHANNELS.stations,"stations",fields,onDone||function(){});
 }
 
+// ---- Audio e foto stanno fuori dall'elenco dei messaggi ----
+//
+// Un vocale o una foto pesano fino a 450 KB. Finche' stavano dentro il
+// messaggio, aprire la chat voleva dire scaricare gli ultimi 200 messaggi con
+// tutti i loro allegati - decine di MB su un tablet in spiaggia con la rete
+// del telefono, e di nuovo a ogni riapertura. Ora il messaggio porta solo
+// "media: true", l'allegato sta in chat/media/<stesso id> e si scarica quando
+// il messaggio compare a schermo, una volta sola. I messaggi vecchi, con
+// l'allegato dentro, si leggono come prima.
+function _mediaRef(){return chatRef.parent.child("media");}
+const _mediaCache=new Map();
+export function _caricaMedia(id){
+  if(!_mediaCache.has(id)){
+    _mediaCache.set(id,_mediaRef().child(id).child("data").once("value")
+      .then(function(snap){return snap.val();})
+      .catch(function(e){_mediaCache.delete(id);console.error("Allegato chat non caricato:",(e&&e.message)||e);return null;}));
+  }
+  return _mediaCache.get(id);
+}
+
 function _sendChatEntry(cfg,channel,fields,onDone){
   const {authorLabel,role}=_chatAuthorAndRole(channel);
   const base={
@@ -385,7 +415,21 @@ function _sendChatEntry(cfg,channel,fields,onDone){
   // i messaggi a tutti restano identici a prima. Le regole del DB
   // ricontrollano il claim di chi scrive.
   if(_canTarget(channel)&&_chatTarget!=="all")base.to=String(_chatTarget);
-  cfg.getRef().push(Object.assign(base,fields)).then(function(){
+  const msg=Object.assign(base,fields);
+  const campo=channel==="stations"?(msg.audioData?"audioData":(msg.photoData?"photoData":null)):null;
+  let invio;
+  if(campo){
+    // Prima l'allegato, poi il messaggio con lo stesso id: le regole
+    // accettano "media: true" solo se l'allegato c'e' gia'.
+    const nuovo=cfg.getRef().push();
+    const dati=msg[campo];
+    delete msg[campo];
+    msg.media=true;
+    invio=_mediaRef().child(nuovo.key).set({data:dati,ts:msg.ts}).then(function(){return nuovo.set(msg);});
+  }else{
+    invio=cfg.getRef().push(msg);
+  }
+  invio.then(function(){
     onDone(null);
   }).catch(function(e){
     // Anche l'invio rifiutato dalle regole va detto ad alta voce: finiva solo
@@ -538,6 +582,29 @@ export function renderChatPanel(page,opts){
     nota.className="chat-testata__nota";
     nota.textContent="storico completo, mai azzerato";
     headerTop.appendChild(nota);
+  }
+  // La firma si chiedeva una volta sola e poi restava per sempre: su un
+  // telefono passato di mano, o dopo un errore di battitura, non c'era modo
+  // di cambiarla. Sui tablet non serve: li' firma il numero di postazione.
+  if(!stationMode){
+    let firmaAttuale="";
+    try{firmaAttuale=localStorage.getItem("omnia_chat_name")||"";}catch(e){}
+    const firma=document.createElement("button");
+    firma.type="button";
+    firma.className="chat-testata__nota";
+    firma.style.cssText="background:none;border:none;cursor:pointer;text-decoration:underline;padding:0";
+    firma.textContent=firmaAttuale?"firma: "+firmaAttuale+" (cambia)":"scegli la firma";
+    firma.addEventListener("click",function(){
+      let nuovo=null;
+      try{nuovo=prompt("Come vuoi firmarti in chat?",firmaAttuale);}catch(e){}
+      if(nuovo===null)return;
+      nuovo=nuovo.trim().slice(0,30);
+      if(!nuovo)return;
+      try{localStorage.setItem("omnia_chat_name",nuovo);}catch(e){}
+      firmaAttuale=nuovo;
+      firma.textContent="firma: "+nuovo+" (cambia)";
+    });
+    headerTop.appendChild(firma);
   }
   header.appendChild(headerTop);
   wrap.appendChild(header);

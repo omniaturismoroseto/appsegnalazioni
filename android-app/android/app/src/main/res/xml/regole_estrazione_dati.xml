@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Niente backup su cloud e niente trasferimento da dispositivo a dispositivo.
+  Nella memoria della WebView c'e' l'identificativo del tablet, che e' la sua
+  credenziale: chi lo possiede ottiene dal server il token della postazione.
+  Copiato su un altro apparecchio, quell'apparecchio diventerebbe la postazione.
+  Un tablet nuovo si attiva da capo dal pannello del centro operativo.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" />
+        <exclude domain="file" />
+        <exclude domain="database" />
+        <exclude domain="sharedpref" />
+        <exclude domain="external" />
+    </device-transfer>
+</data-extraction-rules>

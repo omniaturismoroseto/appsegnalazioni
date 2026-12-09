@@ -5,6 +5,8 @@ const admin = require("firebase-admin");
 const STATIONS = require("./stations-data.js");
 const { postazioneDellaSegnalazione } = require("./instradamento.js");
 const { RUOLI_OPERATORE, RUOLO_BASE, ruoloOperatore, normalizzaRuolo, puoPromuovereAdmin } = require("./ruoli.js");
+const { titoloSegnalazione, testoSegnalazione } = require("./titolo.js");
+const { aggiornamentiCopia, copieDaZero } = require("./copiaPostazione.js");
 const { SOGLIA_ACCORPAMENTO, raggruppaPerDestinatario, testoRiepilogo } = require("./riepilogo.js");
 const { uidDaScartare, chiaviDiUid } = require("./tokenOperatori.js");
 const { defineSecret } = require("firebase-functions/params");
@@ -28,8 +30,6 @@ async function reportError(error, context) {
 
 admin.initializeApp();
 
-// Etichette leggibili per tipo di segnalazione
-const TYPE_LABEL = { emergenza: "EMERGENZA", pericolo: "PERICOLO" };
 
 // Per quanto tempo l'allarme continua a ripetersi (tetto di sicurezza)
 const REPEAT_WINDOW_MS = 15 * 60 * 1000; // 15 minuti
@@ -38,22 +38,9 @@ const REPEAT_WINDOW_MS = 15 * 60 * 1000; // 15 minuti
 function buildMessage(tokens, data, reportId, opts) {
   opts = opts || {};
   const isMinore = !!data.childCase;
-  const tipo = TYPE_LABEL[data.type] || "SEGNALAZIONE";
-  const sub = data.sub || "";
-  const zona = data.zone || "";
+  const title = titoloSegnalazione(data, opts);
 
-  let title = isMinore
-    ? "🚨 MINORE SMARRITO"
-    : `🚨 ${tipo}` + (sub ? ` — ${sub}` : "");
-  // Sulle ripetizioni segnaliamo che è un promemoria ancora aperto
-  if (opts.repeat) title = "🔁 ANCORA APERTA · " + title;
-
-  const bodyParts = [];
-  if (!isMinore && sub) bodyParts.push(sub);
-  if (zona) bodyParts.push("📍 " + zona);
-  if (data.notes) bodyParts.push(data.notes);
-  const body =
-    bodyParts.join(" · ").slice(0, 240) || "Nuova segnalazione ricevuta";
+  const body = testoSegnalazione(data);
 
   return {
     tokens,
@@ -93,6 +80,9 @@ function buildMessage(tokens, data, reportId, opts) {
         badge: "/appsegnalazioni/icon-192-fixed.png",
         requireInteraction: true,
         vibrate: [500, 200, 500, 200, 500],
+        // Ogni segnalazione la sua notifica: senza tag la successiva poteva
+        // prendere il posto della precedente.
+        tag: "report_" + reportId + (opts.repeat ? "_r" + Date.now() : ""),
       },
       fcmOptions: {
         link: "https://omniaturismoroseto.github.io/appsegnalazioni/",
@@ -139,6 +129,41 @@ function buildRiepilogo(tokens, segnalazioni) {
       fcmOptions: { link: "https://omniaturismoroseto.github.io/appsegnalazioni/" },
     },
   };
+}
+
+// ---- Il ruolo vero di ogni account, per uid ----
+//
+// operatorTokens dice "questo telefono vuole le push" e di chi e' (uid, che le
+// regole obbligano a essere quello di chi scrive), ma non se quell'account
+// esiste ancora o che ruolo ha oggi: un account eliminato o declassato
+// continuerebbe a ricevere le segnalazioni sul telefono rimasto registrato.
+// Il ruolo si legge da Firebase Auth. repeatOpenAlerts gira ogni minuto e
+// chiede i destinatari per ogni segnalazione aperta: un minuto di cache evita
+// di rileggere l'elenco degli account decine di volte per lo stesso giro.
+let _ruoliCache = null;
+// Tutti gli account, pagina dopo pagina: listUsers ne restituisce al massimo
+// mille per volta, e fermarsi alla prima pagina voleva dire che dal
+// milleunesimo in poi un account non esisteva per nessuno (ruoli, elenco del
+// pannello, ricerca del primo admin).
+async function tuttiGliAccount() {
+  const tutti = [];
+  let pagina;
+  do {
+    const lista = await admin.auth().listUsers(1000, pagina);
+    tutti.push(...lista.users);
+    pagina = lista.pageToken;
+  } while (pagina);
+  return tutti;
+}
+
+async function ruoliPerUid() {
+  if (_ruoliCache && Date.now() - _ruoliCache.ts < 60 * 1000) return _ruoliCache.mappa;
+  const mappa = new Map();
+  (await tuttiGliAccount()).forEach((u) => {
+    if (!u.disabled && u.customClaims && u.customClaims.role) mappa.set(u.uid, u.customClaims.role);
+  });
+  _ruoliCache = { ts: Date.now(), mappa };
+  return mappa;
 }
 
 // ---- Chi deve sapere di una nuova segnalazione ----
@@ -254,6 +279,33 @@ exports.mirrorReportPublic = onValueWritten(
     }
   }
 );
+
+// ============================================================
+// 0bis) COPIA PER POSTAZIONE (vedi copiaPostazione.js)
+//    Ogni tablet legge solo reportsPostazione/<suo numero>: le segnalazioni
+//    della propria zona, senza telefono, nome di chi segnala e GPS.
+// ============================================================
+exports.copiaSegnalazionePostazione = onValueWritten(
+  { ref: "/reports/{id}", region: "europe-west1" },
+  async (event) => {
+    try {
+      const upd = aggiornamentiCopia(event.params.id, event.data.before.val(), event.data.after.val());
+      if (Object.keys(upd).length) await admin.database().ref().update(upd);
+    } catch (e) {
+      await reportError(e, "copiaSegnalazionePostazione");
+    }
+  }
+);
+
+// Ricostruisce tutte le copie da /reports. La lancia l'admin dal pannello
+// subito dopo il primo deploy (prima le copie non esistono e i tablet non
+// vedrebbero le segnalazioni gia' aperte), e la rilancia ogni notte
+// purgeOldReports, che /reports lo legge comunque.
+async function ricostruisciCopie(reports) {
+  const tutte = copieDaZero(reports);
+  await admin.database().ref("reportsPostazione").set(tutte);
+  return Object.values(tutte).reduce((n, p) => n + Object.keys(p).length, 0);
+}
 
 // ============================================================
 // 1) PUSH IMMEDIATA alla creazione della segnalazione
@@ -841,7 +893,11 @@ exports.purgeOldReports = onSchedule(
         // r.id e' il timestamp di creazione (Date.now() lato app); fallback su r.ts
         const created = Number(r.id) || (r.ts ? new Date(r.ts).getTime() : 0);
         if (!created) continue; // senza data affidabile non si cancella
-        const age = now - created;
+        // r.id lo scrive il client: una data nel futuro (orologio sballato o
+        // valore scelto apposta) dava un'eta' negativa, e la segnalazione -
+        // con telefono, GPS e foto - non sarebbe stata cancellata mai. Oltre
+        // un giorno avanti la data non e' credibile: vale come scaduta.
+        const age = created - now > 24 * 60 * 60 * 1000 ? staleMs + 1 : now - created;
         const isResolved = r.status === "risolta";
         if ((isResolved && age > resolvedMs) || age > staleMs) {
           updates[id] = null;
@@ -853,6 +909,12 @@ exports.purgeOldReports = onSchedule(
         await admin.database().ref("reports").update(updates);
       }
       console.log("Pulizia vecchie segnalazioni: " + removed + " rimosse");
+      // Le copie per postazione si allineano da sole a ogni scrittura; una
+      // volta al giorno si rifanno da capo, nel caso una scrittura fosse
+      // andata persa.
+      const rimaste = { ...reports };
+      Object.keys(updates).forEach((id) => { delete rimaste[id]; });
+      await ricostruisciCopie(rimaste);
     } catch (e) {
       await reportError(e, "purgeOldReports");
     }
@@ -878,11 +940,11 @@ exports.purgeOldReports = onSchedule(
 // e a volume pieno, quindi senza questo filtro chi parla alla radio si sente
 // tornare indietro la propria voce.
 async function getAllChatTokens(targetStation, mittenteChatDeviceId) {
-  const [operatorSnap, deviceSnap, contactSnap, userList] = await Promise.all([
+  const [operatorSnap, deviceSnap, contactSnap, roleByUid] = await Promise.all([
     admin.database().ref("operatorTokens").once("value"),
     admin.database().ref("stationDevices").once("value"),
     admin.database().ref("config/emergencyContacts").once("value"),
-    admin.auth().listUsers(1000),
+    ruoliPerUid(),
   ]);
 
   // La chat con le postazioni e' riservata a postazioni + admin +
@@ -891,10 +953,6 @@ async function getAllChatTokens(targetStation, mittenteChatDeviceId) {
   // operatorTokens non salva il ruolo Firebase vero (solo la stringa fissa
   // "operator", storica - vedi enableOperatorPush), serve incrociare per
   // uid con i claim reali.
-  const roleByUid = new Map();
-  userList.users.forEach((u) => {
-    if (u.customClaims && u.customClaims.role) roleByUid.set(u.uid, u.customClaims.role);
-  });
   const allowedOperatorRoles = new Set(["admin", "coordinator"]);
 
   const tokenPaths = new Map(); // token -> percorso da azzerare se risulta morto
@@ -1008,7 +1066,7 @@ exports.sendChatNotification = onValueCreated(
 
       const resp = await admin.messaging().sendEachForMulticast(message);
       // Senza questa riga la funzione non lasciava alcuna traccia: davanti a un
-      // "non si sente niente" non cera modo di sapere se il messaggio fosse
+      // "non si sente niente" non c'era modo di sapere se il messaggio fosse
       // partito, a quanti destinatari e con quale esito.
       console.log(
         "Chat " + (isAudio ? "vocale" : isPhoto ? "foto" : "testo") + " " + msgId +
@@ -1062,12 +1120,17 @@ exports.getChatAudio = onRequest({ region: "europe-west1", cors: false }, async 
     }
     const snap = await admin.database().ref("chat/messages/" + msgId).once("value");
     const data = snap.val();
+    // I vocali nuovi tengono l'audio in chat/media/<id> (vedi chat.js,
+    // _sendChatEntry); quelli vecchi dentro il messaggio.
+    if (data && data.type === "audio" && !data.audioData && data.media === true) {
+      data.audioData = (await admin.database().ref("chat/media/" + msgId + "/data").once("value")).val();
+    }
     if (!data || data.type !== "audio" || !data.audioData) {
       res.status(404).send("messaggio vocale non trovato");
       return;
     }
-    // Il tipo puo portarsi dietro dei parametri - il browser registra come
-    // "audio/webm;codecs=opus" - quindi non ci si puo fermare al primo punto e
+    // Il tipo può portarsi dietro dei parametri - il browser registra come
+    // "audio/webm;codecs=opus" - quindi non ci si può fermare al primo punto e
     // virgola: va preso tutto fino a ";base64,". Con la versione precedente
     // ogni vocale registrato dal browser rispondeva 500, e chi lo riceveva
     // restava semplicemente in silenzio, senza errori visibili da nessuna parte.
@@ -1079,6 +1142,9 @@ exports.getChatAudio = onRequest({ region: "europe-west1", cors: false }, async 
     }
     const buffer = Buffer.from(m[2], "base64");
     res.set("Content-Type", m[1]);
+    // Il tipo lo dichiara chi ha scritto il messaggio: il browser non deve
+    // provare a indovinarne un altro.
+    res.set("X-Content-Type-Options", "nosniff");
     res.set("Cache-Control", "private, max-age=86400");
     res.status(200).send(buffer);
   } catch (e) {
@@ -1096,15 +1162,10 @@ exports.getChatAudio = onRequest({ region: "europe-west1", cors: false }, async 
 //    qui si INCLUDONO solo i 4 ruoli ammessi, invece di escluderne due.
 // ============================================================
 async function getExternalChatTokens() {
-  const [operatorSnap, userList] = await Promise.all([
+  const [operatorSnap, roleByUid] = await Promise.all([
     admin.database().ref("operatorTokens").once("value"),
-    admin.auth().listUsers(1000),
+    ruoliPerUid(),
   ]);
-
-  const roleByUid = new Map();
-  userList.users.forEach((u) => {
-    if (u.customClaims && u.customClaims.role) roleByUid.set(u.uid, u.customClaims.role);
-  });
   const allowedRoles = new Set(["admin", "coordinator", "cp", "forze_ordine"]);
 
   const tokenPaths = new Map();
@@ -1189,8 +1250,7 @@ exports.sendChatEsternaNotification = onValueCreated(
 // ============================================================
 
 async function _hasAnyAdmin() {
-  const list = await admin.auth().listUsers(1000);
-  return list.users.some((u) => u.customClaims && u.customClaims.role === "admin");
+  return (await tuttiGliAccount()).some((u) => u.customClaims && u.customClaims.role === "admin");
 }
 
 // "Autenticato" non basta piu'. Finche' bastava, un estraneo registrato da
@@ -1215,7 +1275,7 @@ function _requireOperatorAuth(request) {
 function _requireAdmin(request) {
   _requireOperatorAuth(request);
   if (request.auth.token.role !== "admin") {
-    throw new HttpsError("permission-denied", "Solo un admin puo' fare questa operazione");
+    throw new HttpsError("permission-denied", "Solo un admin può fare questa operazione");
   }
 }
 
@@ -1261,7 +1321,7 @@ exports.promoteToAdmin = onCall({ region: "europe-west1" }, async (request) => {
   try {
     const isBootstrap = !(await _hasAnyAdmin());
     if (!puoPromuovereAdmin({ giaAdmin, proprietario, nessunAdminEsiste: isBootstrap })) {
-      throw new HttpsError("permission-denied", "Solo un admin puo' promuovere altri admin");
+      throw new HttpsError("permission-denied", "Solo un admin può promuovere altri admin");
     }
     const user = await admin.auth().getUserByEmail(email);
     await admin.auth().setCustomUserClaims(user.uid, { ...(user.customClaims || {}), role: "admin" });
@@ -1275,7 +1335,7 @@ exports.promoteToAdmin = onCall({ region: "europe-west1" }, async (request) => {
 exports.demoteAdmin = onCall({ region: "europe-west1" }, async (request) => {
   _requireOperatorAuth(request);
   if (request.auth.token.role !== "admin") {
-    throw new HttpsError("permission-denied", "Solo un admin puo' rimuovere altri admin");
+    throw new HttpsError("permission-denied", "Solo un admin può rimuovere altri admin");
   }
   const email = String((request.data && request.data.email) || "").trim();
   if (!email) throw new HttpsError("invalid-argument", "Email mancante");
@@ -1283,7 +1343,7 @@ exports.demoteAdmin = onCall({ region: "europe-west1" }, async (request) => {
     throw new HttpsError("failed-precondition", "Non puoi rimuovere il ruolo admin a te stesso");
   }
   if (_isOwnerEmail(email)) {
-    throw new HttpsError("failed-precondition", "L'account principale non puo' essere declassato");
+    throw new HttpsError("failed-precondition", "L'account principale non può essere declassato");
   }
 
   try {
@@ -1320,6 +1380,7 @@ exports.setAccountRole = onCall({ region: "europe-west1" }, async (request) => {
       throw new HttpsError("failed-precondition", "L'account principale deve restare admin");
     }
     await admin.auth().setCustomUserClaims(uid, { ...(user.customClaims || {}), role });
+    _ruoliCache = null;
     return { ok: true };
   } catch (e) {
     if (!(e instanceof HttpsError)) await reportError(e, "setAccountRole");
@@ -1347,7 +1408,7 @@ exports.setAccountRole = onCall({ region: "europe-west1" }, async (request) => {
 exports.assegnaRuoloBase = onCall({ region: "europe-west1" }, async (request) => {
   _requireAdmin(request);
   try {
-    const list = await admin.auth().listUsers(1000);
+    const list = { users: await tuttiGliAccount() };
     const senzaRuolo = list.users.filter((u) => !ruoloOperatore(u.customClaims && u.customClaims.role));
     for (const u of senzaRuolo) {
       await admin.auth().setCustomUserClaims(u.uid, { ...(u.customClaims || {}), role: RUOLO_BASE });
@@ -1358,6 +1419,19 @@ exports.assegnaRuoloBase = onCall({ region: "europe-west1" }, async (request) =>
     if (e instanceof HttpsError) throw e;
     await reportError(e, "assegnaRuoloBase");
     throw new HttpsError("internal", "Errore nell'assegnazione del ruolo base");
+  }
+});
+
+exports.ricostruisciCopiePostazioni = onCall({ region: "europe-west1" }, async (request) => {
+  _requireAdmin(request);
+  try {
+    const reports = (await admin.database().ref("reports").once("value")).val();
+    const copiate = await ricostruisciCopie(reports);
+    console.log("Copie per postazione ricostruite: " + copiate + " segnalazioni");
+    return { ok: true, copiate };
+  } catch (e) {
+    await reportError(e, "ricostruisciCopiePostazioni");
+    throw new HttpsError("internal", "Errore nella ricostruzione delle copie");
   }
 });
 
@@ -1372,7 +1446,7 @@ exports.sendStationTestAlert = onCall({ region: "europe-west1" }, async (request
     if (!d) throw new HttpsError("not-found", "Dispositivo non trovato");
     if (!d.enabled) throw new HttpsError("failed-precondition", "Dispositivo non ancora attivato");
     if (!d.pushToken) {
-      throw new HttpsError("failed-precondition", "Questo dispositivo non ha un token push: non puo' ricevere allarmi");
+      throw new HttpsError("failed-precondition", "Questo dispositivo non ha un token push: non può ricevere allarmi");
     }
     const station = String(d.station || "?");
     // Stessa forma dell'allarme vero (solo dati, type station_emergency): e'
@@ -1403,7 +1477,7 @@ exports.sendStationTestAlert = onCall({ region: "europe-west1" }, async (request
 exports.listOperatorAccounts = onCall({ region: "europe-west1" }, async (request) => {
   _requireAdmin(request);
   try {
-    const list = await admin.auth().listUsers(1000);
+    const list = { users: await tuttiGliAccount() };
     return {
       accounts: list.users.map((u) => ({
         uid: u.uid,
@@ -1438,7 +1512,7 @@ exports.createOperatorAccount = onCall({ region: "europe-west1" }, async (reques
     await admin.auth().setCustomUserClaims(user.uid, { role });
     return { ok: true, uid: user.uid };
   } catch (e) {
-    if (e.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Email gia' registrata");
+    if (e.code === "auth/email-already-exists") throw new HttpsError("already-exists", "Email già registrata");
     await reportError(e, "createOperatorAccount");
     throw new HttpsError("internal", "Errore nella creazione dell'account");
   }
@@ -1447,7 +1521,7 @@ exports.createOperatorAccount = onCall({ region: "europe-west1" }, async (reques
 exports.deleteOperatorAccount = onCall({ region: "europe-west1" }, async (request) => {
   _requireOperatorAuth(request);
   if (request.auth.token.role !== "admin") {
-    throw new HttpsError("permission-denied", "Solo un admin puo' eliminare account");
+    throw new HttpsError("permission-denied", "Solo un admin può eliminare account");
   }
   const uid = String((request.data && request.data.uid) || "");
   if (!uid) throw new HttpsError("invalid-argument", "uid mancante");
@@ -1456,7 +1530,7 @@ exports.deleteOperatorAccount = onCall({ region: "europe-west1" }, async (reques
   try {
     const target = await admin.auth().getUser(uid);
     if (_isOwnerEmail(target.email)) {
-      throw new HttpsError("failed-precondition", "L'account principale non puo' essere eliminato");
+      throw new HttpsError("failed-precondition", "L'account principale non può essere eliminato");
     }
     await admin.auth().deleteUser(uid);
     // Anche i dispositivi su cui quell'account aveva attivato le notifiche:
@@ -1471,6 +1545,7 @@ exports.deleteOperatorAccount = onCall({ region: "europe-west1" }, async (reques
     } catch (e) {
       await reportError(e, "deleteOperatorAccount: pulizia token");
     }
+    _ruoliCache = null;
     return { ok: true };
   } catch (e) {
     if (e instanceof HttpsError) throw e;
@@ -1534,11 +1609,17 @@ exports.sincronizzaTurni = onSchedule(
       postazioni[num] = Object.assign({}, v, { data: risposta.data });
     });
 
-    await admin.database().ref("config/turniOggi").set({
-      data: risposta.data,
-      fasciaCorrente: risposta.fasciaCorrente || null,
-      postazioni,
-      aggiornato: Date.now(),
-    });
+    try {
+      await admin.database().ref("config/turniOggi").set({
+        data: risposta.data,
+        fasciaCorrente: risposta.fasciaCorrente || null,
+        postazioni,
+        aggiornato: Date.now(),
+      });
+    } catch (e) {
+      // Per esempio un numero di postazione con caratteri non ammessi come
+      // chiave: senza questo l'errore restava solo nei log di Cloud Functions.
+      await reportError(e, "sincronizzaTurni:scrittura");
+    }
   }
 );

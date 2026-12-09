@@ -29,7 +29,7 @@ function ruoloOperatore(role) {
   return RUOLI_OPERATORE.indexOf(String(role)) !== -1;
 }
 
-// Il pannello admin manda stringa vuota quando si scegle "Operatore" nel
+// Il pannello admin manda stringa vuota quando si sceglie "Operatore" nel
 // menu: prima voleva dire "cancella il claim", ora vuol dire il ruolo base
 // scritto per esteso. Qualunque altro valore passa di qui invariato, e tocca
 // a chi chiama rifiutarlo con ruoloOperatore().

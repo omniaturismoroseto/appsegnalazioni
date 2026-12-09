@@ -29,21 +29,5 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "screenshots": [
-    {
-      "src": "/appsegnalazioni/screenshot-mobile.png",
-      "sizes": "1080x1920",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Dashboard operatori Omnia su mobile"
-    },
-    {
-      "src": "/appsegnalazioni/screenshot-desktop.png",
-      "sizes": "1920x1080",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "Dashboard operatori Omnia su desktop"
-    }
   ]
 }

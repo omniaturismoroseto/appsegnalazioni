@@ -112,7 +112,7 @@ export function renderAdminPanel(page){
   migraBox.appendChild(migraTit);
   const migraNota=document.createElement("p");
   migraNota.style.cssText="font-size:12px;color:var(--text2);margin:0 0 10px;line-height:1.5";
-  migraNota.textContent="Gli account creati prima non hanno un ruolo scritto, e con le regole nuove non leggono niente. Questo assegna loro il ruolo Operatore. Si puo' premere piu' volte.";
+  migraNota.textContent="Gli account creati prima non hanno un ruolo scritto, e con le regole nuove non leggono niente. Questo assegna loro il ruolo Operatore. Si può premere più volte.";
   migraBox.appendChild(migraNota);
   const migraBtn=document.createElement("button");migraBtn.type="button";
   migraBtn.className="btn-primary";migraBtn.style.cssText="width:auto;padding:8px 16px;font-size:13px";
@@ -132,6 +132,39 @@ export function renderAdminPanel(page){
   });
   migraBox.appendChild(migraBtn);migraBox.appendChild(migraMsg);
   wrap.appendChild(migraBox);
+
+  // I tablet leggono una copia delle segnalazioni della propria postazione,
+  // che il server tiene aggiornata a ogni modifica e rifa' da capo ogni notte.
+  // Subito dopo il primo deploy quella copia non esiste ancora: senza questo
+  // pulsante le segnalazioni gia' aperte comparirebbero sui tablet solo
+  // domattina. Si puo' ripremere senza danno.
+  const copieBox=document.createElement("div");
+  copieBox.style.cssText="background:var(--bg2);border-radius:var(--radius-lg);padding:14px;margin-bottom:14px";
+  const copieTit=document.createElement("h3");
+  copieTit.style.cssText="font-size:13px;font-weight:700;margin-bottom:6px";
+  copieTit.textContent="\uD83D\uDCF1 Segnalazioni sui tablet di postazione";
+  copieBox.appendChild(copieTit);
+  const copieNota=document.createElement("p");
+  copieNota.style.cssText="font-size:12px;color:var(--text2);margin:0 0 10px;line-height:1.5";
+  copieNota.textContent="Ogni tablet vede solo le segnalazioni della propria postazione, senza telefono e posizione di chi le ha mandate. La copia si aggiorna da sola; questo la ricostruisce subito, per esempio dopo un aggiornamento. Si può premere più volte.";
+  copieBox.appendChild(copieNota);
+  const copieBtn=document.createElement("button");copieBtn.type="button";
+  copieBtn.className="btn-primary";copieBtn.style.cssText="width:auto;padding:8px 16px;font-size:13px";
+  copieBtn.textContent="Ricostruisci copie";
+  const copieMsg=document.createElement("div");copieMsg.style.cssText="font-size:12px;margin-top:8px";
+  copieBtn.addEventListener("click",function(){
+    copieBtn.disabled=true;copieMsg.textContent="Ricostruzione in corso\u2026";copieMsg.style.color="var(--text2)";
+    _callAdminFn("ricostruisciCopiePostazioni").then(function(res){
+      copieMsg.textContent="\u2705 "+(res.copiate||0)+" segnalazioni copiate sui tablet.";
+      copieMsg.style.color="var(--success-text)";
+      copieBtn.disabled=false;
+    }).catch(function(e){
+      copieMsg.textContent="Errore: "+e.message;copieMsg.style.color="var(--danger-text)";
+      copieBtn.disabled=false;
+    });
+  });
+  copieBox.appendChild(copieBtn);copieBox.appendChild(copieMsg);
+  wrap.appendChild(copieBox);
 
   const list=document.createElement("div");
   list.className="reports-list";

@@ -1,4 +1,4 @@
-import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, auth, callEmergency112, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationDevicesRef, stationMode } from "./core.js";
+import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, enableOperatorPush, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, auth, callEmergency112, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationDevicesRef, stationMode } from "./core.js";
 import { degToCompass, fetchMeteoMarine, knotsFromKmh, renderMeteoCard } from "./meteo.js";
 import { _renderDeviceActivation } from "./device.js";
 import { STATION_APP } from "./core.js";
@@ -1179,7 +1179,7 @@ export function renderConsigliPage(page){
     var iconEl=document.createElement("span");iconEl.style.cssText="font-size:26px;flex-shrink:0;line-height:1.2";iconEl.textContent="🔵";
     var body=document.createElement("div");body.style.cssText="flex:1;min-width:0";
     var titleEl=document.createElement("p");titleEl.style.cssText="font-size:14px;font-weight:700;color:#f5922d;margin:0 0 4px";titleEl.textContent="Nuota in parallelo alla riva";
-    var textEl=document.createElement("p");textEl.style.cssText="font-size:13px;color:var(--text2);margin:0;line-height:1.55";textEl.textContent="Se sei in difficoltà con una corrente, non nuotare contro di essa: nuota in parallela alla riva finché esci dalla corrente, poi rientra verso la spiaggia.";
+    var textEl=document.createElement("p");textEl.style.cssText="font-size:13px;color:var(--text2);margin:0;line-height:1.55";textEl.textContent="Se sei in difficoltà con una corrente, non nuotare contro di essa: nuota parallelamente alla riva finché esci dalla corrente, poi rientra verso la spiaggia.";
     body.appendChild(titleEl);body.appendChild(textEl);
     top.appendChild(iconEl);top.appendChild(body);
     card.appendChild(top);page.appendChild(card);
@@ -1239,10 +1239,15 @@ export function renderLogin(page){
     btn.disabled=true;btn.textContent="Accesso in corso...";err.style.display="none";
     try{
       var _a=_getAuth();if(!_a)throw new Error("Auth non disponibile");
-      const cred=await _a.signInWithEmailAndPassword(email,pass);
+      await _a.signInWithEmailAndPassword(email,pass);
       window.currentRole="operator";window.newReportCount=0;
       _sentrySetTag("role","operator");
       try{localStorage.setItem("omnia_op_auth","1");}catch(e){}
+      try{localStorage.setItem("omnia_op_email",email);}catch(e){}
+      // Le push vanno attivate anche qui, non solo al prossimo avvio: prima
+      // chi entrava non riceveva nessuna segnalazione finche' non ricaricava
+      // la pagina.
+      enableOperatorPush().catch(function(e){console.error("Attivazione push operatore:",e);});
       if(window._requestNotifPermission)_requestNotifPermission();
       if(window.Notification&&Notification.permission==="default")Notification.requestPermission();
       render("dashboard");
@@ -1251,15 +1256,18 @@ export function renderLogin(page){
     }catch(e){
       btn.disabled=false;btn.textContent="Accedi";
       err.style.display="block";
-      var msg="Email o password non corretti";
+      // Utente inesistente e password sbagliata danno lo stesso messaggio:
+      // distinguerli diceva a chiunque quali email hanno un account. E
+      // "invalid-credential" non dice quale dei due campi e' sbagliato.
+      var msg;
       if(e.code==="auth/invalid-email")msg="Email non valida";
-      else if(e.code==="auth/user-not-found")msg="Utente non trovato";
-      else if(e.code==="auth/wrong-password"||e.code==="auth/invalid-credential")msg="Password errata";
+      else if(e.code==="auth/user-not-found"||e.code==="auth/wrong-password"||e.code==="auth/invalid-credential")msg="Email o password non corretti";
+      else if(e.code==="auth/user-disabled")msg="Account disattivato: rivolgiti all'amministratore";
       else if(e.code==="auth/too-many-requests")msg="Troppi tentativi, riprova tra qualche minuto";
       else if(e.code==="auth/network-request-failed")msg="Errore di rete, controlla la connessione";
       else if(e.code==="auth/unauthorized-domain")msg="Dominio non autorizzato — aggiungi il dominio in Firebase Console → Auth → Impostazioni";
-      else if(e.code)msg="Errore: "+e.code;
-      err.textContent=msg+(e.code?" ["+e.code+"]":"")+(e.message?" - "+e.message.substring(0,80):"");
+      else msg="Accesso non riuscito"+(e.code?" ("+e.code+")":"");
+      err.textContent=msg;
       console.error("Firebase Auth error:",e.code,e.message);
     }
   }
@@ -1412,6 +1420,9 @@ export function renderSubmit(page){
   }
   const lbN=document.createElement("label");lbN.innerHTML="Descrizione <span style=\"font-size:11px;color:var(--text3);font-weight:400\">(opzionale)</span>";wrap.appendChild(lbN);
   const notesEl=document.createElement("textarea");notesEl.placeholder="Aggiungi dettagli (opzionale)...";notesEl.rows=3;
+  // I limiti sono quelli delle regole del database: oltre, l'invio veniva
+  // rifiutato con un "PERMISSION_DENIED" incomprensibile per chi segnala.
+  notesEl.maxLength=999;
   notesEl.addEventListener("input",()=>notes=notesEl.value);wrap.appendChild(notesEl);
   const lbF=document.createElement("label");lbF.textContent="Foto (opzionale)";wrap.appendChild(lbF);
   const fileInp=document.createElement("input");fileInp.type="file";fileInp.accept="image/*";
@@ -1434,7 +1445,7 @@ export function renderSubmit(page){
   });
   wrap.appendChild(fileInp);wrap.appendChild(photoWrap);
   const lbA=document.createElement("label");lbA.textContent="Nome (opzionale)";wrap.appendChild(lbA);
-  const authorEl=document.createElement("input");authorEl.type="text";
+  const authorEl=document.createElement("input");authorEl.type="text";authorEl.maxLength=99;
   authorEl.placeholder=window.currentRole==="operator"?"Operatore":(stationMode?"Postazione P."+stationMode:"Nome");
   authorEl.addEventListener("input",()=>author=authorEl.value);wrap.appendChild(authorEl);
   // Telefono obbligatorio (solo pubblico — non per operatori né per dispositivi di postazione)
@@ -1442,12 +1453,12 @@ export function renderSubmit(page){
     const lbP=document.createElement("label");
     lbP.innerHTML="Telefono <span style=\"color:var(--red)\">*</span> <span style=\"font-size:11px;color:var(--text3);font-weight:400\">(obbligatorio)</span>";
     wrap.appendChild(lbP);
-    const phoneEl=document.createElement("input");phoneEl.type="tel";
+    const phoneEl=document.createElement("input");phoneEl.type="tel";phoneEl.maxLength=39;phoneEl.autocomplete="tel";
     phoneEl.placeholder="Es. 3281234567";phoneEl.id="segnalazione-phone";
     phoneEl.style.cssText="border-color:var(--border2)";
     phoneEl.addEventListener("input",function(){
       phone=phoneEl.value.trim();
-      phoneEl.style.borderColor=phone.length>=9?"var(--verde)":"var(--border2)";
+      phoneEl.style.borderColor=_telefonoValido(phone)?"var(--verde)":"var(--border2)";
     });
     wrap.appendChild(phoneEl);
     const phoneHint=document.createElement("p");
@@ -1475,7 +1486,7 @@ export function renderSubmit(page){
     var phoneEl2=document.getElementById("segnalazione-phone");
     if(phoneEl2)phone=phoneEl2.value.trim();
     if(!sub){alert("Seleziona il tipo di segnalazione.");return;}
-    if(window.currentRole!=="operator"&&!stationMode&&phone.length<9){
+    if(window.currentRole!=="operator"&&!stationMode&&!_telefonoValido(phone)){
       if(phoneEl2){phoneEl2.style.borderColor="var(--red)";phoneEl2.focus();}
       alert("Inserisci un numero di telefono valido per procedere.");return;
     }
@@ -1499,6 +1510,15 @@ export function renderSubmit(page){
   wrap.appendChild(wanote);page.appendChild(wrap);
 }
 
+// Un numero di telefono plausibile: almeno 9 cifre, eventualmente con "+",
+// spazi, punti o trattini. Prima bastavano 9 caratteri qualsiasi, lettere
+// comprese, e il ricontatto falliva proprio quando serviva.
+export function _telefonoValido(s){
+  const t=String(s||"").trim();
+  if(!/^\+?[0-9 .\-]+$/.test(t))return false;
+  return t.replace(/[^0-9]/g,"").length>=9;
+}
+
 // DONE
 export function renderDone(page){
   const w=document.createElement("div");w.className="confirm-wrap";
@@ -1506,7 +1526,7 @@ export function renderDone(page){
   const h=document.createElement("h2");h.style.cssText="font-size:18px;font-weight:600;margin-bottom:8px";h.textContent="Segnalazione inviata";w.appendChild(h);
   const p=document.createElement("p");p.style.cssText="color:var(--text2);font-size:14px;margin-bottom:4px";p.textContent="Grazie. Gli operatori sono stati avvisati.";w.appendChild(p);
   if(!stationMode){
-    const wn=document.createElement("p");wn.style.cssText="font-size:12px;color:var(--success-text);margin-bottom:20px";wn.textContent="\uD83D\uDCAC Notifica WhatsApp inviata";w.appendChild(wn);
+    const wn=document.createElement("p");wn.style.cssText="font-size:12px;color:var(--success-text);margin-bottom:20px";wn.textContent="\uD83D\uDCAC Se si \u00e8 aperto WhatsApp, premi Invia per avvisare anche via messaggio";w.appendChild(wn);
   }
   const b1=document.createElement("button");b1.className="btn-primary";b1.textContent="Nuova segnalazione";b1.addEventListener("click",()=>render("submit"));w.appendChild(b1);
   const b2=document.createElement("button");b2.style.cssText="background:none;border:none;color:var(--text2);font-size:13px;margin-top:10px;width:100%;cursor:pointer";

@@ -426,7 +426,7 @@ export function refreshMarkers(){
         var flagCol=FLAG_COLORS[flagName];
         var flagStr="<br><span style=\"font-size:12px\">Bandiera <span style=\"font-weight:700;color:"+flagCol+"\">"+flagName.toUpperCase()+"</span></span>";
         // Alert aperti
-        var alertStr=alerts.length>0?"<br><span style=\"color:"+markerColor+";font-size:12px\">"+alerts.length+" segnalaz. aperte</span>":"";
+        var alertStr=alerts.length>0?"<br><span style=\"color:"+markerColor+";font-size:12px\">"+alerts.length+(alerts.length===1?" segnalazione aperta":" segnalazioni aperte")+"</span>":"";
         var noteStr="";
         // Nota permanente di pericolo
         var permNote=PERMANENT_STATION_NOTES[String(station.num)];
@@ -444,7 +444,11 @@ export function refreshMarkers(){
             "<div class=\"omnia-popup\" style=\"font-family:sans-serif\">"
             +"<b style=\"font-size:14px\">P."+_escapeHtml(station.num)+" – "+_escapeHtml(station.name)+"</b>"
             +noteStr+distStr+flagStr+alertStr
-            +"<br><button onclick=\"window._segnalaPostazione('"+zoneLabel+"')\" "
+            // Il nome lo scrive l'admin e puo' contenere un apostrofo: messo
+            // cosi' com'era dentro onclick='...' spezzava il codice del
+            // pulsante. JSON.stringify ne fa una stringa JavaScript valida,
+            // _escapeHtml la rende sicura dentro l'attributo.
+            +"<br><button onclick=\"window._segnalaPostazione("+_escapeHtml(JSON.stringify(zoneLabel))+")\" "
             +"style=\"margin-top:8px;width:100%;padding:7px;background:#D62B1F;color:white;border:none;border-radius:6px;font-size:13px;font-weight:600;cursor:pointer\">"
             +"🚨 Segnala qui</button>"
             +"</div>";
