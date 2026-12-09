@@ -364,6 +364,10 @@ export const reportsRef=_realDb.ref("reports");
 // visitatori non autenticati, per la mappa. /reports vero contiene dati
 // personali ed e' ora riservato agli operatori/postazioni autenticati.
 export const reportsPublicRef=_realDb.ref("reportsPublic");
+// Le segnalazioni della sola postazione, ridotte ai campi che il pannello usa
+// (niente telefono, nome di chi segnala, GPS): un tablet legge solo questa,
+// non /reports. La tiene aggiornata il server (copiaSegnalazionePostazione).
+export const reportsPostazioneRef=_realDb.ref("reportsPostazione");
 export const flagsRef=_realDb.ref("flags");
 export const stationNotesRef=_realDb.ref("stationNotes");
 // Chi e' in turno oggi, postazione per postazione. Il dato nasce nell'app dei
@@ -1044,6 +1048,10 @@ _ascolta(stagioneRef,"stagione",function(snap){
   renderPage();
 });
 
+// Il riferimento delle segnalazioni ascoltato adesso: /reports per gli
+// operatori, reportsPostazione/<numero> per un tablet.
+var _segnalazioniAscolto=null;
+
 // Segnalazioni COMPLETE (con dati personali): leggibili solo da operatori/
 // postazioni autenticati (vedi database.rules.json). Il listener /reports e'
 // percio' attaccato/staccato in base allo stato di autenticazione, dentro
@@ -1177,14 +1185,30 @@ _ascolta(chatEsternaResetAtRef,"azzeramento chat esterna",function(snap){
         // ci si iscrive qui, mai per i visitatori pubblici (che usano la copia
         // ripulita /reportsPublic per la sola mappa).
         stationDevicesRef.off();
-        reportsRef.off();
+        if(_segnalazioniAscolto){_segnalazioniAscolto.off();_segnalazioniAscolto=null;}
         if(user){
           window._reportsPrimed=false; // nuova sessione: non contare come "nuove" le segnalazioni gia' aperte
-          _ascolta(reportsRef,"segnalazioni",_onReportsSnapshot);
-          _ascolta(stationDevicesRef,"dispositivi di postazione",function(snap){
-            stationDevicesData=snap.val()||{};
-            if(currentScreen==="dashboard"&&window.activeDashTab==="dispositivi")renderPage();
-          });
+          // Da dove leggere lo decide il claim, non stationMode: quando arriva
+          // questa chiamata il pannello di postazione puo' non averlo ancora
+          // impostato. Un tablet legge la copia della propria postazione, gli
+          // operatori l'elenco completo (e l'elenco dei dispositivi, che a un
+          // tablet le regole non danno comunque).
+          user.getIdTokenResult().then(function(res){
+            var a=_getAuth();
+            if(!a||a.currentUser!==user)return; // nel frattempo la sessione e' cambiata
+            var c=(res&&res.claims)||{};
+            if(c.role==="station"&&c.station){
+              _segnalazioniAscolto=reportsPostazioneRef.child(String(c.station));
+              _ascolta(_segnalazioniAscolto,"segnalazioni della postazione",_onReportsSnapshot);
+              return;
+            }
+            _segnalazioniAscolto=reportsRef;
+            _ascolta(reportsRef,"segnalazioni",_onReportsSnapshot);
+            _ascolta(stationDevicesRef,"dispositivi di postazione",function(snap){
+              stationDevicesData=snap.val()||{};
+              if(currentScreen==="dashboard"&&window.activeDashTab==="dispositivi")renderPage();
+            });
+          }).catch(function(e){console.error("Lettura del ruolo non riuscita:",e);});
           // Ruolo vero: vive nel custom claim del token (role:"operator"/
           // "admin"/"coordinator"/"cp"/"forze_ordine"), non in una variabile
           // locale. Se e' assente l'account non e' stato creato dal pannello e

@@ -83,8 +83,12 @@ describe("le regole del database non si accontentano di un account", () => {
   it("la lettura delle segnalazioni chiede un ruolo riconosciuto", () => {
     const lettura = REGOLE.rules.reports[".read"];
     RUOLI_OPERATORE.forEach((r) => expect(lettura).toContain("auth.token.role === '" + r + "'"));
-    // Le postazioni leggono l'elenco delle segnalazioni aperte dal pannello.
-    expect(lettura).toContain("auth.token.role === 'station'");
+    // Le postazioni NON leggono l'elenco completo: leggono la copia ridotta
+    // della propria zona in reportsPostazione (vedi functions/copiaPostazione.js).
+    expect(lettura).not.toContain("'station'");
+    expect(REGOLE.rules.reportsPostazione.$num[".read"]).toBe(
+      "auth != null && auth.token.role === 'station' && auth.token.station === $num"
+    );
   });
 
   it("una segnalazione la crea chiunque, ma la modifica solo centro operativo o postazione di competenza", () => {

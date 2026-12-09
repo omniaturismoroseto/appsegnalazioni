@@ -66,6 +66,17 @@ await t("coordinatore NON tocca riga admin", assertFails(update(ref(coord, "conf
 await t("coordinatore registra la propria push", assertSucceeds(update(ref(coord, "config/emergencyContacts/coordinator"), { pushToken: "x", name: "C", phone: "3" })));
 await t("admin aggiorna riga admin", assertSucceeds(update(ref(admin, "config/emergencyContacts/admin"), { pushToken: "y" })));
 await t("admin legge tutto", assertSucceeds(get(ref(admin, "config/emergencyContacts"))));
+// copia per postazione
+await env.withSecurityRulesDisabled(async (c) => {
+  await set(ref(c.database(), "reportsPostazione/12/x"), { zone: "P.12 – Lido La Vela", status: "aperta" });
+  await set(ref(c.database(), "reportsPostazione/13/y"), { zone: "P.13 – Bagni Marini", status: "aperta" });
+});
+await t("postazione NON legge l'elenco completo", assertFails(get(ref(st, "reports"))));
+await t("postazione legge la propria copia", assertSucceeds(get(ref(st, "reportsPostazione/12"))));
+await t("postazione NON legge la copia di un'altra", assertFails(get(ref(st, "reportsPostazione/13"))));
+await t("operatore legge l'elenco completo", assertSucceeds(get(ref(op, "reports"))));
+await t("nessuno scrive le copie dal client", assertFails(set(ref(admin, "reportsPostazione/12/z"), { zone: "x" })));
+
 // chat interna
 const msg = (o) => ({ ts: Date.now(), deviceId: "d", text: "ciao", ...o });
 await t("postazione scrive in chat col proprio numero", assertSucceeds(set(ref(st, "chat/messages/m1"), msg({ authorLabel: "P.12", role: "station", station: "12" }))));

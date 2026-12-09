@@ -6,6 +6,7 @@ const STATIONS = require("./stations-data.js");
 const { postazioneDellaSegnalazione } = require("./instradamento.js");
 const { RUOLI_OPERATORE, RUOLO_BASE, ruoloOperatore, normalizzaRuolo, puoPromuovereAdmin } = require("./ruoli.js");
 const { titoloSegnalazione, testoSegnalazione } = require("./titolo.js");
+const { aggiornamentiCopia, copieDaZero } = require("./copiaPostazione.js");
 const { SOGLIA_ACCORPAMENTO, raggruppaPerDestinatario, testoRiepilogo } = require("./riepilogo.js");
 const { uidDaScartare, chiaviDiUid } = require("./tokenOperatori.js");
 const { defineSecret } = require("firebase-functions/params");
@@ -278,6 +279,33 @@ exports.mirrorReportPublic = onValueWritten(
     }
   }
 );
+
+// ============================================================
+// 0bis) COPIA PER POSTAZIONE (vedi copiaPostazione.js)
+//    Ogni tablet legge solo reportsPostazione/<suo numero>: le segnalazioni
+//    della propria zona, senza telefono, nome di chi segnala e GPS.
+// ============================================================
+exports.copiaSegnalazionePostazione = onValueWritten(
+  { ref: "/reports/{id}", region: "europe-west1" },
+  async (event) => {
+    try {
+      const upd = aggiornamentiCopia(event.params.id, event.data.before.val(), event.data.after.val());
+      if (Object.keys(upd).length) await admin.database().ref().update(upd);
+    } catch (e) {
+      await reportError(e, "copiaSegnalazionePostazione");
+    }
+  }
+);
+
+// Ricostruisce tutte le copie da /reports. La lancia l'admin dal pannello
+// subito dopo il primo deploy (prima le copie non esistono e i tablet non
+// vedrebbero le segnalazioni gia' aperte), e la rilancia ogni notte
+// purgeOldReports, che /reports lo legge comunque.
+async function ricostruisciCopie(reports) {
+  const tutte = copieDaZero(reports);
+  await admin.database().ref("reportsPostazione").set(tutte);
+  return Object.values(tutte).reduce((n, p) => n + Object.keys(p).length, 0);
+}
 
 // ============================================================
 // 1) PUSH IMMEDIATA alla creazione della segnalazione
@@ -881,6 +909,12 @@ exports.purgeOldReports = onSchedule(
         await admin.database().ref("reports").update(updates);
       }
       console.log("Pulizia vecchie segnalazioni: " + removed + " rimosse");
+      // Le copie per postazione si allineano da sole a ogni scrittura; una
+      // volta al giorno si rifanno da capo, nel caso una scrittura fosse
+      // andata persa.
+      const rimaste = { ...reports };
+      Object.keys(updates).forEach((id) => { delete rimaste[id]; });
+      await ricostruisciCopie(rimaste);
     } catch (e) {
       await reportError(e, "purgeOldReports");
     }
@@ -1380,6 +1414,19 @@ exports.assegnaRuoloBase = onCall({ region: "europe-west1" }, async (request) =>
     if (e instanceof HttpsError) throw e;
     await reportError(e, "assegnaRuoloBase");
     throw new HttpsError("internal", "Errore nell'assegnazione del ruolo base");
+  }
+});
+
+exports.ricostruisciCopiePostazioni = onCall({ region: "europe-west1" }, async (request) => {
+  _requireAdmin(request);
+  try {
+    const reports = (await admin.database().ref("reports").once("value")).val();
+    const copiate = await ricostruisciCopie(reports);
+    console.log("Copie per postazione ricostruite: " + copiate + " segnalazioni");
+    return { ok: true, copiate };
+  } catch (e) {
+    await reportError(e, "ricostruisciCopiePostazioni");
+    throw new HttpsError("internal", "Errore nella ricostruzione delle copie");
   }
 });
 
