@@ -39,7 +39,10 @@ export function renderDashboard(page){
     }
   });
   ti.appendChild(logoutBtn);
-  if(!window.isAdmin){
+  // Solo per un account che non ha nessun ruolo riconosciuto: e' l'unico caso
+  // in cui serve (claim persi, progetto da ripristinare). Prima lo vedeva
+  // ogni operatore, che premendolo riceveva soltanto un rifiuto.
+  if(!window.isAdmin&&!window.userRole){
     // Via di rientro per l'account principale: la Cloud Function
     // promoteToAdmin accetta la richiesta solo se non esiste ancora nessun
     // admin nel progetto E chi chiede e' l'account principale (OWNER_EMAIL in

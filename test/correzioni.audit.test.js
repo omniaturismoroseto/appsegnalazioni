@@ -101,3 +101,44 @@ describe("notifiche web e manifest", () => {
     }
   });
 });
+
+// ---- Seconda tornata ----
+import { testoSegnalazione } from "../functions/titolo.js";
+
+describe("il nome del minore non finisce sulla schermata di blocco", () => {
+  it("la notifica di un minore usa eta' e abbigliamento, non le note", () => {
+    const t = testoSegnalazione({
+      zone: "P.12 – Lido La Vela",
+      notes: "Età: 5 · Nome bambino: Luca",
+      childCase: { direction: "perso", age: "5", clothing: "costume rosso", name: "Luca" },
+    });
+    expect(t).not.toContain("Luca");
+    expect(t).toContain("Età: 5");
+    expect(t).toContain("costume rosso");
+  });
+  it("le altre segnalazioni restano come prima", () => {
+    expect(testoSegnalazione({ sub: "Vento Forte", zone: "P.12", notes: "raffiche" })).toBe("Vento Forte · 📍 P.12 · raffiche");
+  });
+});
+
+describe("regole della chat: ognuno firma per se'", () => {
+  const chat = REGOLE.chat.messages.$msgId[".validate"];
+  it("una postazione firma solo col proprio numero", () => {
+    expect(chat).toContain("newData.child('authorLabel').val() === 'P.' + auth.token.station");
+  });
+  it("chi non e' una postazione non si presenta come tale", () => {
+    expect(chat).toContain("(auth.token.role == 'station' || (newData.child('role').val() === 'operator' && !newData.hasChild('station')))");
+  });
+  it("in chat esterna il ruolo scritto e' quello vero", () => {
+    expect(REGOLE.chatEsterna.messages.$msgId[".validate"]).toContain("newData.child('role').val() === auth.token.role");
+  });
+});
+
+describe("tablet Android: l'identita' non si copia con un backup", () => {
+  it("backup e trasferimento esclusi", () => {
+    const m = leggi("android-app/android/app/src/main/AndroidManifest.xml");
+    expect(m).toContain('android:allowBackup="false"');
+    expect(m).toContain('android:dataExtractionRules="@xml/regole_estrazione_dati"');
+    expect(existsSync(join(RADICE, "android-app/android/app/src/main/res/xml/regole_estrazione_dati.xml"))).toBe(true);
+  });
+});

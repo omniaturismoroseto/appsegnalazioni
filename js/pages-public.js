@@ -1420,6 +1420,9 @@ export function renderSubmit(page){
   }
   const lbN=document.createElement("label");lbN.innerHTML="Descrizione <span style=\"font-size:11px;color:var(--text3);font-weight:400\">(opzionale)</span>";wrap.appendChild(lbN);
   const notesEl=document.createElement("textarea");notesEl.placeholder="Aggiungi dettagli (opzionale)...";notesEl.rows=3;
+  // I limiti sono quelli delle regole del database: oltre, l'invio veniva
+  // rifiutato con un "PERMISSION_DENIED" incomprensibile per chi segnala.
+  notesEl.maxLength=999;
   notesEl.addEventListener("input",()=>notes=notesEl.value);wrap.appendChild(notesEl);
   const lbF=document.createElement("label");lbF.textContent="Foto (opzionale)";wrap.appendChild(lbF);
   const fileInp=document.createElement("input");fileInp.type="file";fileInp.accept="image/*";
@@ -1442,7 +1445,7 @@ export function renderSubmit(page){
   });
   wrap.appendChild(fileInp);wrap.appendChild(photoWrap);
   const lbA=document.createElement("label");lbA.textContent="Nome (opzionale)";wrap.appendChild(lbA);
-  const authorEl=document.createElement("input");authorEl.type="text";
+  const authorEl=document.createElement("input");authorEl.type="text";authorEl.maxLength=99;
   authorEl.placeholder=window.currentRole==="operator"?"Operatore":(stationMode?"Postazione P."+stationMode:"Nome");
   authorEl.addEventListener("input",()=>author=authorEl.value);wrap.appendChild(authorEl);
   // Telefono obbligatorio (solo pubblico — non per operatori né per dispositivi di postazione)
@@ -1450,12 +1453,12 @@ export function renderSubmit(page){
     const lbP=document.createElement("label");
     lbP.innerHTML="Telefono <span style=\"color:var(--red)\">*</span> <span style=\"font-size:11px;color:var(--text3);font-weight:400\">(obbligatorio)</span>";
     wrap.appendChild(lbP);
-    const phoneEl=document.createElement("input");phoneEl.type="tel";
+    const phoneEl=document.createElement("input");phoneEl.type="tel";phoneEl.maxLength=39;phoneEl.autocomplete="tel";
     phoneEl.placeholder="Es. 3281234567";phoneEl.id="segnalazione-phone";
     phoneEl.style.cssText="border-color:var(--border2)";
     phoneEl.addEventListener("input",function(){
       phone=phoneEl.value.trim();
-      phoneEl.style.borderColor=phone.length>=9?"var(--verde)":"var(--border2)";
+      phoneEl.style.borderColor=_telefonoValido(phone)?"var(--verde)":"var(--border2)";
     });
     wrap.appendChild(phoneEl);
     const phoneHint=document.createElement("p");
@@ -1483,7 +1486,7 @@ export function renderSubmit(page){
     var phoneEl2=document.getElementById("segnalazione-phone");
     if(phoneEl2)phone=phoneEl2.value.trim();
     if(!sub){alert("Seleziona il tipo di segnalazione.");return;}
-    if(window.currentRole!=="operator"&&!stationMode&&phone.length<9){
+    if(window.currentRole!=="operator"&&!stationMode&&!_telefonoValido(phone)){
       if(phoneEl2){phoneEl2.style.borderColor="var(--red)";phoneEl2.focus();}
       alert("Inserisci un numero di telefono valido per procedere.");return;
     }
@@ -1505,6 +1508,15 @@ export function renderSubmit(page){
   const wanote=document.createElement("p");wanote.style.cssText="font-size:11px;color:var(--text3);text-align:center;margin-top:10px";
   wanote.textContent="\uD83D\uDCAC Dopo l'invio si aprir\u00e0 WhatsApp per notificare gli operatori";
   wrap.appendChild(wanote);page.appendChild(wrap);
+}
+
+// Un numero di telefono plausibile: almeno 9 cifre, eventualmente con "+",
+// spazi, punti o trattini. Prima bastavano 9 caratteri qualsiasi, lettere
+// comprese, e il ricontatto falliva proprio quando serviva.
+export function _telefonoValido(s){
+  const t=String(s||"").trim();
+  if(!/^\+?[0-9 .\-]+$/.test(t))return false;
+  return t.replace(/[^0-9]/g,"").length>=9;
 }
 
 // DONE

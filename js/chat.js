@@ -539,6 +539,29 @@ export function renderChatPanel(page,opts){
     nota.textContent="storico completo, mai azzerato";
     headerTop.appendChild(nota);
   }
+  // La firma si chiedeva una volta sola e poi restava per sempre: su un
+  // telefono passato di mano, o dopo un errore di battitura, non c'era modo
+  // di cambiarla. Sui tablet non serve: li' firma il numero di postazione.
+  if(!stationMode){
+    let firmaAttuale="";
+    try{firmaAttuale=localStorage.getItem("omnia_chat_name")||"";}catch(e){}
+    const firma=document.createElement("button");
+    firma.type="button";
+    firma.className="chat-testata__nota";
+    firma.style.cssText="background:none;border:none;cursor:pointer;text-decoration:underline;padding:0";
+    firma.textContent=firmaAttuale?"firma: "+firmaAttuale+" (cambia)":"scegli la firma";
+    firma.addEventListener("click",function(){
+      let nuovo=null;
+      try{nuovo=prompt("Come vuoi firmarti in chat?",firmaAttuale);}catch(e){}
+      if(nuovo===null)return;
+      nuovo=nuovo.trim().slice(0,30);
+      if(!nuovo)return;
+      try{localStorage.setItem("omnia_chat_name",nuovo);}catch(e){}
+      firmaAttuale=nuovo;
+      firma.textContent="firma: "+nuovo+" (cambia)";
+    });
+    headerTop.appendChild(firma);
+  }
   header.appendChild(headerTop);
   wrap.appendChild(header);
 

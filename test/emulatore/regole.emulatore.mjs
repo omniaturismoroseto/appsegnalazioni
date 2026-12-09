@@ -6,7 +6,7 @@
 //   npx firebase emulators:exec --only database --project demo-omnia \
 //     "node test/emulatore/regole.emulatore.mjs"
 // Esce con codice 1 se anche un solo caso non va come previsto. Con le regole
-// precedenti all'esame di novembre 2026 fallivano 15 casi su 36.
+// precedenti all'esame di novembre 2026 fallivano 15 dei primi 36 casi.
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
 import { ref, set, update, remove, get } from "firebase/database";
 import { readFileSync } from "node:fs";
@@ -66,6 +66,21 @@ await t("coordinatore NON tocca riga admin", assertFails(update(ref(coord, "conf
 await t("coordinatore registra la propria push", assertSucceeds(update(ref(coord, "config/emergencyContacts/coordinator"), { pushToken: "x", name: "C", phone: "3" })));
 await t("admin aggiorna riga admin", assertSucceeds(update(ref(admin, "config/emergencyContacts/admin"), { pushToken: "y" })));
 await t("admin legge tutto", assertSucceeds(get(ref(admin, "config/emergencyContacts"))));
+// chat interna
+const msg = (o) => ({ ts: Date.now(), deviceId: "d", text: "ciao", ...o });
+await t("postazione scrive in chat col proprio numero", assertSucceeds(set(ref(st, "chat/messages/m1"), msg({ authorLabel: "P.12", role: "station", station: "12" }))));
+await t("postazione NON si firma come un'altra", assertFails(set(ref(st, "chat/messages/m2"), msg({ authorLabel: "P.13", role: "station", station: "13" }))));
+await t("postazione NON si firma come centro operativo", assertFails(set(ref(st, "chat/messages/m3"), msg({ authorLabel: "Centrale", role: "operator" }))));
+await t("admin scrive in chat", assertSucceeds(set(ref(admin, "chat/messages/m4"), msg({ authorLabel: "Mario", role: "operator", to: "12" }))));
+await t("admin NON si spaccia per postazione", assertFails(set(ref(admin, "chat/messages/m5"), msg({ authorLabel: "P.12", role: "station", station: "12" }))));
+await t("postazione manda un vocale", assertSucceeds(set(ref(st, "chat/messages/m6"), { authorLabel: "P.12", role: "station", station: "12", deviceId: "d", ts: 1, type: "audio", audioData: "data:audio/webm;base64,AA", audioDuration: 3 })));
+await t("campo estraneo in chat rifiutato", assertFails(set(ref(st, "chat/messages/m7"), msg({ authorLabel: "P.12", role: "station", x: 1 }))));
+// chat esterna
+await t("cp scrive in chat esterna col proprio ruolo", assertSucceeds(set(ref(cp, "chatEsterna/messages/e1"), msg({ authorLabel: "Rossi (CP)", role: "cp" }))));
+await t("cp NON si firma admin in chat esterna", assertFails(set(ref(cp, "chatEsterna/messages/e2"), msg({ authorLabel: "Rossi", role: "admin" }))));
+// dispositivi: campi
+await t("dispositivo: campo estraneo rifiutato", assertFails(set(ref(anon, "stationDevices/new2"), { requestedAt: 1, enabled: false, x: 1 })));
+
 console.log(`\n${ok} ok, ${ko} falliti`);
 await env.cleanup();
 process.exit(ko ? 1 : 0);

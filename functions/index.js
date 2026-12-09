@@ -5,7 +5,7 @@ const admin = require("firebase-admin");
 const STATIONS = require("./stations-data.js");
 const { postazioneDellaSegnalazione } = require("./instradamento.js");
 const { RUOLI_OPERATORE, RUOLO_BASE, ruoloOperatore, normalizzaRuolo, puoPromuovereAdmin } = require("./ruoli.js");
-const { titoloSegnalazione } = require("./titolo.js");
+const { titoloSegnalazione, testoSegnalazione } = require("./titolo.js");
 const { SOGLIA_ACCORPAMENTO, raggruppaPerDestinatario, testoRiepilogo } = require("./riepilogo.js");
 const { uidDaScartare, chiaviDiUid } = require("./tokenOperatori.js");
 const { defineSecret } = require("firebase-functions/params");
@@ -37,16 +37,9 @@ const REPEAT_WINDOW_MS = 15 * 60 * 1000; // 15 minuti
 function buildMessage(tokens, data, reportId, opts) {
   opts = opts || {};
   const isMinore = !!data.childCase;
-  const sub = data.sub || "";
-  const zona = data.zone || "";
   const title = titoloSegnalazione(data, opts);
 
-  const bodyParts = [];
-  if (!isMinore && sub) bodyParts.push(sub);
-  if (zona) bodyParts.push("📍 " + zona);
-  if (data.notes) bodyParts.push(data.notes);
-  const body =
-    bodyParts.join(" · ").slice(0, 240) || "Nuova segnalazione ricevuta";
+  const body = testoSegnalazione(data);
 
   return {
     tokens,
@@ -147,17 +140,27 @@ function buildRiepilogo(tokens, segnalazioni) {
 // chiede i destinatari per ogni segnalazione aperta: un minuto di cache evita
 // di rileggere l'elenco degli account decine di volte per lo stesso giro.
 let _ruoliCache = null;
-async function ruoliPerUid() {
-  if (_ruoliCache && Date.now() - _ruoliCache.ts < 60 * 1000) return _ruoliCache.mappa;
-  const mappa = new Map();
+// Tutti gli account, pagina dopo pagina: listUsers ne restituisce al massimo
+// mille per volta, e fermarsi alla prima pagina voleva dire che dal
+// milleunesimo in poi un account non esisteva per nessuno (ruoli, elenco del
+// pannello, ricerca del primo admin).
+async function tuttiGliAccount() {
+  const tutti = [];
   let pagina;
   do {
     const lista = await admin.auth().listUsers(1000, pagina);
-    lista.users.forEach((u) => {
-      if (!u.disabled && u.customClaims && u.customClaims.role) mappa.set(u.uid, u.customClaims.role);
-    });
+    tutti.push(...lista.users);
     pagina = lista.pageToken;
   } while (pagina);
+  return tutti;
+}
+
+async function ruoliPerUid() {
+  if (_ruoliCache && Date.now() - _ruoliCache.ts < 60 * 1000) return _ruoliCache.mappa;
+  const mappa = new Map();
+  (await tuttiGliAccount()).forEach((u) => {
+    if (!u.disabled && u.customClaims && u.customClaims.role) mappa.set(u.uid, u.customClaims.role);
+  });
   _ruoliCache = { ts: Date.now(), mappa };
   return mappa;
 }
@@ -1100,6 +1103,9 @@ exports.getChatAudio = onRequest({ region: "europe-west1", cors: false }, async 
     }
     const buffer = Buffer.from(m[2], "base64");
     res.set("Content-Type", m[1]);
+    // Il tipo lo dichiara chi ha scritto il messaggio: il browser non deve
+    // provare a indovinarne un altro.
+    res.set("X-Content-Type-Options", "nosniff");
     res.set("Cache-Control", "private, max-age=86400");
     res.status(200).send(buffer);
   } catch (e) {
@@ -1205,8 +1211,7 @@ exports.sendChatEsternaNotification = onValueCreated(
 // ============================================================
 
 async function _hasAnyAdmin() {
-  const list = await admin.auth().listUsers(1000);
-  return list.users.some((u) => u.customClaims && u.customClaims.role === "admin");
+  return (await tuttiGliAccount()).some((u) => u.customClaims && u.customClaims.role === "admin");
 }
 
 // "Autenticato" non basta piu'. Finche' bastava, un estraneo registrato da
@@ -1364,7 +1369,7 @@ exports.setAccountRole = onCall({ region: "europe-west1" }, async (request) => {
 exports.assegnaRuoloBase = onCall({ region: "europe-west1" }, async (request) => {
   _requireAdmin(request);
   try {
-    const list = await admin.auth().listUsers(1000);
+    const list = { users: await tuttiGliAccount() };
     const senzaRuolo = list.users.filter((u) => !ruoloOperatore(u.customClaims && u.customClaims.role));
     for (const u of senzaRuolo) {
       await admin.auth().setCustomUserClaims(u.uid, { ...(u.customClaims || {}), role: RUOLO_BASE });
@@ -1420,7 +1425,7 @@ exports.sendStationTestAlert = onCall({ region: "europe-west1" }, async (request
 exports.listOperatorAccounts = onCall({ region: "europe-west1" }, async (request) => {
   _requireAdmin(request);
   try {
-    const list = await admin.auth().listUsers(1000);
+    const list = { users: await tuttiGliAccount() };
     return {
       accounts: list.users.map((u) => ({
         uid: u.uid,
