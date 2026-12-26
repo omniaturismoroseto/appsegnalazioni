@@ -40,6 +40,11 @@ describe("regole: un operatore non si prende i permessi di altri", () => {
     expect(REGOLE.operatorTokens.$tokenId[".validate"]).toContain("'uid'");
   });
   it("attivare un dispositivo di postazione: solo admin e coordinatore", () => {
+    // L'elenco intero contiene i codici di accesso dei tablet: solo admin e
+    // coordinatore.
+    for (const r of ["operator", "cp", "forze_ordine", "station"]) {
+      expect(REGOLE.stationDevices[".read"]).not.toContain("'" + r + "'");
+    }
     const d = REGOLE.stationDevices.$deviceId;
     for (const r of ["operator", "cp", "forze_ordine"]) {
       expect(d[".write"]).not.toContain("'" + r + "'");

@@ -1204,6 +1204,12 @@ _ascolta(chatEsternaResetAtRef,"azzeramento chat esterna",function(snap){
             }
             _segnalazioniAscolto=reportsRef;
             _ascolta(reportsRef,"segnalazioni",_onReportsSnapshot);
+            // L'elenco dei dispositivi contiene i codici con cui un tablet
+            // ottiene l'accesso da postazione (getStationToken): chi li legge
+            // puo' spacciarsi per qualunque postazione. Lo leggono solo admin
+            // e coordinatore - gli unici con la scheda Dispositivi - e le
+            // regole lo negano a tutti gli altri.
+            if(c.role!=="admin"&&c.role!=="coordinator")return;
             _ascolta(stationDevicesRef,"dispositivi di postazione",function(snap){
               stationDevicesData=snap.val()||{};
               if(currentScreen==="dashboard"&&window.activeDashTab==="dispositivi")renderPage();

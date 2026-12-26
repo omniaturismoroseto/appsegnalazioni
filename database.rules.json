@@ -49,7 +49,7 @@
       }
     },
     "stationDevices": {
-      ".read": "auth != null && (auth.token.role === 'admin' || auth.token.role === 'coordinator' || auth.token.role === 'cp' || auth.token.role === 'forze_ordine' || auth.token.role === 'operator')",
+      ".read": "auth != null && (auth.token.role === 'admin' || auth.token.role === 'coordinator')",
       "$deviceId": {
         ".read": true,
         ".write": "!data.exists() || (auth != null && (auth.token.role === 'admin' || auth.token.role === 'coordinator')) || (auth != null && auth.token.role === 'station' && auth.uid === $deviceId)",

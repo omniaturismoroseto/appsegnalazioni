@@ -55,6 +55,11 @@ await t("operatore NON attiva un dispositivo", assertFails(update(ref(op, "stati
 await t("cp NON attiva un dispositivo", assertFails(update(ref(cp, "stationDevices/new1"), { enabled: true, station: "12" })));
 await t("coordinatore attiva", assertSucceeds(update(ref(coord, "stationDevices/new1"), { enabled: true, station: "12" })));
 await t("postazione aggiorna battito e token", assertSucceeds(update(ref(st, "stationDevices/dev12"), { lastSeen: 5, pushToken: "pt", pushKind: "native", batteria: 80, versioneWeb: "x" })));
+await t("operatore NON legge l'elenco dispositivi", assertFails(get(ref(op, "stationDevices"))));
+await t("cp NON legge l'elenco dispositivi", assertFails(get(ref(cp, "stationDevices"))));
+await t("coordinatore legge l'elenco dispositivi", assertSucceeds(get(ref(coord, "stationDevices"))));
+await t("admin legge l'elenco dispositivi", assertSucceeds(get(ref(admin, "stationDevices"))));
+await t("postazione legge la propria scheda", assertSucceeds(get(ref(st, "stationDevices/dev12"))));
 await t("admin disattiva", assertSucceeds(update(ref(admin, "stationDevices/new1"), { enabled: false })));
 // emergencyContacts
 await t("operatore NON legge il nodo contatti (pushToken)", assertFails(get(ref(op, "config/emergencyContacts"))));
