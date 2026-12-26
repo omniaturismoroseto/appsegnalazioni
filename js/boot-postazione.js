@@ -9,6 +9,7 @@
 //
 // Niente mappa significa anche niente GPS e niente intestazione: la cornice
 // registrata resta quella vuota di core.js, che non fa nulla.
+import "./firebase-sdk.js"; // prima di tutto: core.js usa firebaseSdk appena caricato
 import { _activateStationMode, registerScreens, render, stationDevicesRef } from "./core.js";
 import { renderSegnalaFatto, renderSegnalaPostazione } from "./station-segnala.js";
 import { renderProtocolloMinore } from "./station-minore.js";

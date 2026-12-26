@@ -4,8 +4,11 @@
  * Gestisce i messaggi push quando l'app è chiusa o in secondo piano.
  */
 
-importScripts("https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js");
-importScripts("https://www.gstatic.com/firebasejs/10.13.2/firebase-messaging-compat.js");
+// Stessa versione del pacchetto npm "firebase" usato dalla pagina (vedi
+// package.json e js/firebase-sdk.js): vanno aggiornate insieme. Un test lo
+// controlla (test/firebase.versione.test.js).
+importScripts("https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging-compat.js");
 
 firebase.initializeApp({
   apiKey: "AIzaSyDcLeex_9o0BqgAs2lEEXTiVYG_zRSiXQA",

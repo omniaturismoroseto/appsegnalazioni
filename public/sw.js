@@ -34,7 +34,7 @@ try {
   console.warn("Notifiche push non caricate nel service worker:", e);
 }
 
-const VERSIONE = "omnia-v2026-12-26";
+const VERSIONE = "omnia-v2026-12-26b";
 const CACHE_PAGINE = VERSIONE + "-pagine";
 const CACHE_ASSETS = "omnia-assets";   // nomi con impronta: sopravvivono agli aggiornamenti
 const CACHE_STATICI = VERSIONE + "-statici";
