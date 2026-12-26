@@ -3,6 +3,7 @@
 // l'app dedicata alle postazioni. Tenerlo in pages-public.js costringeva
 // quest'ultima a caricarsi tutte le pagine pubbliche - oltre 120 KB - solo per
 // mostrare un pulsante di richiesta attivazione.
+import { uuidCasuale } from "./casuale.js";
 import { _activateStationMode, _ascolta, stationDevicesRef } from "./core.js";
 import { icona } from "./icone.js";
 
@@ -20,9 +21,7 @@ export function _getDeviceId(){
     // ("assente" quando non c'e' nessun kiosk, i dati del kiosk quando c'e').
     var l=window._omniaLettura;
     if(l&&!l.assente)return null;
-    id=(crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){
-      var r=Math.random()*16|0,v=c==="x"?r:(r&0x3|0x8);return v.toString(16);
-    });
+    id=uuidCasuale();
     localStorage.setItem("omnia_device_id",id);
     return id;
   }catch(e){return null;}

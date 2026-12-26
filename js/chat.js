@@ -39,6 +39,7 @@
 // gia' usato per le foto delle segnalazioni (vedi addReport in core.js),
 // invece di introdurre Firebase Storage. Durata massima 60s per restare
 // ben sotto il limite di dimensione (vedi database.rules.json).
+import { uuidCasuale } from "./casuale.js";
 import { icona } from "./icone.js";
 import { postazionePerNumero, IS_NATIVE_APP, ROLE_LABELS, STATIONS, _escapeHtml, resizeImg, chatEsternaMessages, chatEsternaRef, chatEsternaResetAt, chatMessages, chatRef, chatResetAt, render, stationMode, zonaPostazione } from "./core.js";
 
@@ -120,9 +121,7 @@ export function _chatDeviceId(){
   try{
     let id=localStorage.getItem("omnia_chat_device_id");
     if(!id){
-      id=(crypto&&crypto.randomUUID)?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,function(c){
-        const r=Math.random()*16|0,v=c==="x"?r:(r&0x3|0x8);return v.toString(16);
-      });
+      id=uuidCasuale();
       localStorage.setItem("omnia_chat_device_id",id);
     }
     return id;
