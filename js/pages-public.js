@@ -678,7 +678,7 @@ export function renderPartnerPage(page){
   page.appendChild(hdr);
   var omniaBanner=document.createElement("div");
   omniaBanner.style.cssText="text-align:center;margin-bottom:24px;padding:16px;background:#fff;border-radius:16px;";
-  omniaBanner.innerHTML='<img src="img/banner_omnia.gif" style="max-width:100%;height:auto;max-height:200px;object-fit:contain;" alt="Omnia Beach Services"/>';
+  omniaBanner.innerHTML='<img src="img/banner_omnia.png" style="max-width:100%;height:auto;max-height:200px;object-fit:contain;" alt="Omnia Beach Services"/>';
   page.appendChild(omniaBanner);
 
   var t1=document.createElement("p");t1.className="partner-section-title";t1.textContent="Partner istituzionali";
