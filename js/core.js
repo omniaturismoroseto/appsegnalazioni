@@ -342,7 +342,7 @@ export async function _registerStationPush(deviceId){
     if (permission !== "granted") permission = await Notification.requestPermission();
     if (permission !== "granted"){console.log("Notifiche postazione: permesso negato");return;}
     const registration = await navigator.serviceWorker.register(
-      "/appsegnalazioni/firebase-messaging-sw.js", { scope: "/appsegnalazioni/" }
+      "/appsegnalazioni/sw.js", { scope: "/appsegnalazioni/" }
     );
     const token = await _fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: registration });
     if (!token) return;
@@ -369,7 +369,7 @@ export async function _registerContactPush(roleKey,btnEl){
     if (permission !== "granted") permission = await Notification.requestPermission();
     if (permission !== "granted"){ alert("Permesso notifiche negato."); return; }
     const registration = await navigator.serviceWorker.register(
-      "/appsegnalazioni/firebase-messaging-sw.js", { scope: "/appsegnalazioni/" }
+      "/appsegnalazioni/sw.js", { scope: "/appsegnalazioni/" }
     );
     const token = await _fcmMessaging.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: registration });
     if (!token){ alert("Impossibile ottenere il token di notifica."); return; }
@@ -456,7 +456,7 @@ export async function enableOperatorPush(){
   }
 
   const registration = await navigator.serviceWorker.register(
-    "/appsegnalazioni/firebase-messaging-sw.js",
+    "/appsegnalazioni/sw.js",
     { scope: "/appsegnalazioni/" }
   );
 
