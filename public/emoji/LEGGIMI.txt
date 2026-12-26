@@ -1,0 +1,8 @@
+Immagini delle emoji: Twemoji (https://github.com/jdecked/twemoji),
+pacchetto npm @twemoji/svg 15.0.0.
+Grafica © Twitter, Inc. e altri contributori, licenza CC-BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Qui ci sono solo le emoji usate nel codice dell'app; le altre si scaricano
+da jsDelivr (vedi index.html e postazione.html, TWEMOJI_OPT).
+Il test test/emoji.locali.test.js segnala quelle mancanti.

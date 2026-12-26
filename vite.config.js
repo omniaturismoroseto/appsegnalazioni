@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
@@ -26,11 +27,26 @@ function versioneSentry() {
   }
 }
 
-// Riempie il segnaposto in index.html e postazione.html.
+// Le emoji ospitate sul sito (public/emoji/<codice>.svg): l'elenco finisce
+// nella pagina, cosi' chi disegna le emoji sa quali prendere da qui e quali
+// dal CDN. Letto dalla cartella a ogni build: aggiungere un file basta.
+function emojiLocali() {
+  const cartella = fileURLToPath(new URL("./public/emoji/", import.meta.url));
+  return JSON.stringify(
+    readdirSync(cartella)
+      .filter((f) => f.endsWith(".svg"))
+      .map((f) => f.slice(0, -4))
+      .sort()
+  );
+}
+
+// Riempie i segnaposto in index.html e postazione.html.
 const versione = {
   name: "versione-sentry",
   transformIndexHtml(html) {
-    return html.split("__VERSIONE_SENTRY__").join(versioneSentry());
+    return html
+      .split("__VERSIONE_SENTRY__").join(versioneSentry())
+      .split("__EMOJI_LOCALI__").join(emojiLocali());
   },
 };
 

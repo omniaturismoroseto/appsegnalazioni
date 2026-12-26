@@ -145,9 +145,19 @@ window.addEventListener("error",function(e){
   st.textContent='img.emoji{width:1.15em;height:1.15em;vertical-align:-0.15em;margin:0 .02em}';
   document.head.appendChild(st);
 })();
-// Le SVG delle emoji arrivano dal CDN jsDelivr (versione pinnata); il service
-// worker le mette in cache dopo il primo caricamento (offline OK da lì in poi).
-var TWEMOJI_OPT={folder:'svg',ext:'.svg',base:'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/'};
+// Le emoji usate dall'app stanno sul nostro sito (public/emoji/): arrivano
+// insieme al resto e la cache offline le salva. Prima venivano una per una
+// da jsDelivr - circa 80 richieste a un altro sito alla prima apertura, e
+// niente emoji senza rete. jsDelivr resta per quelle che non abbiamo (un'emoji
+// rara scritta in chat). L'elenco lo scrive la build (vite.config.js) leggendo
+// la cartella; test/emoji.locali.test.js controlla che ogni emoji del codice
+// ci sia.
+var EMOJI_LOCALI=new Set(__EMOJI_LOCALI__);
+var TWEMOJI_OPT={callback:function(icon){
+  return EMOJI_LOCALI.has(icon)
+    ?'/appsegnalazioni/emoji/'+icon+'.svg'
+    :'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/'+icon+'.svg';
+}};
 function dipingiEmoji(node){try{if(window.twemoji)twemoji.parse(node||document.body,TWEMOJI_OPT);}catch(e){/* mai bloccare il render per un problema estetico */}}
 if(document.readyState!=='loading')dipingiEmoji(document.body);
 else document.addEventListener('DOMContentLoaded',function(){dipingiEmoji(document.body);});
