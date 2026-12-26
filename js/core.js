@@ -106,8 +106,32 @@ function _activateAppCheckOnce(fbSdk){
   _appCheckActivated = true;
   try{
     if(fbSdk && typeof fbSdk.appCheck === "function"){
-      fbSdk.appCheck().activate(APP_CHECK_SITE_KEY, true); // true = refresh automatico del token
+      var ac=fbSdk.appCheck();
+      ac.activate(APP_CHECK_SITE_KEY, true); // true = refresh automatico del token
       console.log("App Check attivato (reCAPTCHA v3)");
+      // Diagnosi prima di attivare il blocco in console: le metriche di App
+      // Check mostrano molte richieste arrivate SENZA lasciapassare, ma non da
+      // quale dispositivo. Se qui il lasciapassare non arriva lo si dice a
+      // Sentry (console.error ci finisce da solo): tipo di errore e, nei dati
+      // dell'evento, browser e dispositivo. Mai il token. Il token e' quello
+      // che l'SDK chiede comunque, quindi nessuna richiesta in piu' a Google.
+      // Se reCAPTCHA non si carica (rete lenta, google.com bloccato) la
+      // richiesta del token resta in sospeso senza mai rispondere: anche
+      // questo va saputo, e' il caso in cui il blocco lascerebbe fuori la
+      // persona.
+      setTimeout(function(){
+        try{
+          var risposto=false;
+          setTimeout(function(){if(!risposto)console.error("App Check: nessuna risposta dopo 20 s (reCAPTCHA non raggiungibile?)");},20000);
+          Promise.resolve(ac.getToken(false)).then(function(r){
+            risposto=true;
+            if(!r||!r.token)console.error("App Check: lasciapassare assente"+(r&&r.error?" ("+((r.error.code||r.error.message||r.error)+"").slice(0,120)+")":""));
+          },function(e){
+            risposto=true;
+            console.error("App Check: lasciapassare non ottenuto ("+(((e&&(e.code||e.message))||e)+"").slice(0,120)+")");
+          });
+        }catch(e){ console.error("App Check: controllo non riuscito", e); }
+      },3000);
     }
   }catch(e){ console.warn("App Check non attivato:", e); }
 }
