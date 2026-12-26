@@ -709,6 +709,23 @@ exports.getStationToken = onCall({ region: "europe-west1" }, async (request) => 
       throw new HttpsError("permission-denied", "Dispositivo non abilitato per nessuna postazione");
     }
     const station = String(d.station);
+    // L'account del tablet si crea qui, dal server. Altrimenti lo creerebbe
+    // il primo accesso del tablet con il token (signInWithCustomToken), e
+    // quello conta come una registrazione dal browser: con la registrazione
+    // libera disattivata in console (Authentication -> Impostazioni) un
+    // tablet nuovo resterebbe fuori. Un account creato dall'Admin SDK non e'
+    // toccato da quell'impostazione.
+    try {
+      await admin.auth().getUser(deviceId);
+    } catch (e) {
+      if (!e || e.code !== "auth/user-not-found") throw e;
+      try {
+        await admin.auth().createUser({ uid: deviceId });
+      } catch (e2) {
+        // Due richieste quasi insieme dallo stesso tablet: l'altra l'ha gia' creato.
+        if (!e2 || e2.code !== "auth/uid-already-exists") throw e2;
+      }
+    }
     const token = await admin.auth().createCustomToken(deviceId, { role: "station", station });
     return { token, station };
   } catch (e) {
