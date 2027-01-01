@@ -107,6 +107,34 @@ await t("cp scrive in chat esterna col proprio ruolo", assertSucceeds(set(ref(cp
 await t("cp NON si firma admin in chat esterna", assertFails(set(ref(cp, "chatEsterna/messages/e2"), msg({ authorLabel: "Rossi", role: "admin" }))));
 // dispositivi: campi
 await t("dispositivo: campo estraneo rifiutato", assertFails(set(ref(anon, "stationDevices/new2"), { requestedAt: 1, enabled: false, x: 1 })));
+// scheda creata da un estraneo: niente oggetti annidati che imitino una scheda attiva
+await t("versioneWeb annidata rifiutata", assertFails(set(ref(anon, "stationDevices/new3"), { requestedAt: 1, enabled: false, versioneWeb: { enabled: true, station: "12" } })));
+await t("batteria annidata rifiutata", assertFails(set(ref(anon, "stationDevices/new4"), { requestedAt: 1, enabled: false, batteria: { enabled: true, station: "12" } })));
+// un tablet disattivato, eliminato o spostato perde l'accesso subito, anche se ha ancora il token
+const perde = async (caso) => {
+  await t(caso + ": NON legge la chat", assertFails(get(ref(st, "chat/messages"))));
+  await t(caso + ": NON legge gli allegati", assertFails(get(ref(st, "chat/media/m8"))));
+  await t(caso + ": NON legge le segnalazioni", assertFails(get(ref(st, "reportsPostazione/12"))));
+  await t(caso + ": NON legge i turni", assertFails(get(ref(st, "config/turniOggi/postazioni/12"))));
+  await t(caso + ": NON cambia la bandiera", assertFails(set(ref(st, "flags/12"), "rossa")));
+  await t(caso + ": NON fa scattare l'allarme", assertFails(set(ref(st, "stationEmergencies/" + Date.now()), { station: "12", ts: 1 })));
+  await t(caso + ": NON crea quickAlert", assertFails(set(ref(st, "reports/q" + Date.now()), { ...base(), quickAlert: true })));
+};
+await t("tablet attivo cambia la bandiera", assertSucceeds(set(ref(st, "flags/12"), "gialla")));
+await t("tablet attivo fa scattare l'allarme", assertSucceeds(set(ref(st, "stationEmergencies/a1"), { station: "12", ts: 1 })));
+await t("tablet attivo legge i turni", assertSucceeds(get(ref(st, "config/turniOggi/postazioni/12"))));
+await update(ref(admin, "stationDevices/dev12"), { enabled: false });
+await perde("disattivato");
+await update(ref(admin, "stationDevices/dev12"), { enabled: true, station: "13" });
+await perde("spostato");
+await remove(ref(admin, "stationDevices/dev12"));
+await perde("eliminato");
+// chi avesse gia' un token ottenuto con un identificativo-percorso resta fuori
+await env.withSecurityRulesDisabled(async (c) => {
+  await set(ref(c.database(), "stationDevices/falso"), { requestedAt: 1, enabled: false, versioneWeb: { enabled: true, station: "12" } });
+});
+const falso = as("falso/versioneWeb", { role: "station", station: "12" });
+await t("token con identificativo-percorso NON legge la chat", assertFails(get(ref(falso, "chat/messages"))));
 
 console.log(`\n${ok} ok, ${ko} falliti`);
 await env.cleanup();

@@ -3,6 +3,7 @@ const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const STATIONS = require("./stations-data.js");
+const { idDispositivoValido } = require("./idDispositivo.js");
 const { postazioneDellaSegnalazione } = require("./instradamento.js");
 const { RUOLI_OPERATORE, RUOLO_BASE, ruoloOperatore, normalizzaRuolo, puoPromuovereAdmin } = require("./ruoli.js");
 const { titoloSegnalazione, testoSegnalazione } = require("./titolo.js");
@@ -700,8 +701,8 @@ function stationNeighbors(stationNum, stations) {
 exports.getStationToken = onCall({ region: "europe-west1" }, async (request) => {
   try {
     const deviceId = request.data && request.data.deviceId;
-    if (!deviceId || typeof deviceId !== "string") {
-      throw new HttpsError("invalid-argument", "deviceId mancante");
+    if (!idDispositivoValido(deviceId)) {
+      throw new HttpsError("invalid-argument", "deviceId mancante o non valido");
     }
     const snap = await admin.database().ref("stationDevices/" + deviceId).once("value");
     const d = snap.val();
@@ -1470,7 +1471,7 @@ exports.ricostruisciCopiePostazioni = onCall({ region: "europe-west1" }, async (
 exports.sendStationTestAlert = onCall({ region: "europe-west1" }, async (request) => {
   _requireAdmin(request);
   const deviceId = String((request.data && request.data.deviceId) || "");
-  if (!deviceId) throw new HttpsError("invalid-argument", "deviceId mancante");
+  if (!idDispositivoValido(deviceId)) throw new HttpsError("invalid-argument", "deviceId mancante o non valido");
 
   try {
     const snap = await admin.database().ref("stationDevices/" + deviceId).once("value");

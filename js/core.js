@@ -202,11 +202,35 @@ export async function _activateStationMode(deviceId,station){
     render("station");
     _registerStationPush(deviceId);
     _battitoPostazione(deviceId);
+    _sorvegliaDispositivo(deviceId);
   }catch(e){
     console.error("Errore attivazione modalità postazione:",e);
     stationMode=null;
     render(window.currentRole==="operator"?"dashboard":"home");
   }
+}
+
+// ---- Segue la propria scheda: disattivato, eliminato o spostato ----
+//
+// Il pannello restava aperto com'era anche dopo che il centro operativo aveva
+// disattivato il tablet o lo aveva assegnato a un'altra postazione: le regole
+// del database gli negano l'accesso, e senza questo resterebbe a schermo un
+// pulsante EMERGENZA che non puo' funzionare. Si esce e si riparte da capo:
+// l'avvio rilegge la scheda e apre l'attivazione, oppure la postazione nuova.
+export function _schedaCambiata(d,postazione){
+  return !d||d.enabled!==true||String(d.station||"")!==String(postazione);
+}
+var _schedaAscolto=null;
+function _sorvegliaDispositivo(deviceId){
+  if(_schedaAscolto)_schedaAscolto.off();
+  _schedaAscolto=stationDevicesRef.child(deviceId);
+  _ascolta(_schedaAscolto,"scheda di questo dispositivo",function(snap){
+    if(!stationMode||!_schedaCambiata(snap.val(),stationMode))return;
+    _schedaAscolto.off();_schedaAscolto=null;
+    var riparti=function(){location.reload();};
+    var a=_getAuth();
+    if(a)a.signOut().then(riparti,riparti);else riparti();
+  });
 }
 
 // ---- Dice ogni tanto come sta questo dispositivo ----
@@ -1128,7 +1152,7 @@ _ascolta(reportsPublicRef,"segnalazioni pubbliche",function(snap){
 
 export let chatMessages={};
 var _seenChatIds=null; // null finche' non arriva il primo snapshot: evita di "riprodurre" tutto lo storico al caricamento
-_ascolta(chatRef.limitToLast(200),"chat",function(snap){
+function _onChat(snap){
   const val=snap.val()||{};
   const ids=Object.keys(val);
   if(_seenChatIds===null){
@@ -1159,35 +1183,63 @@ _ascolta(chatRef.limitToLast(200),"chat",function(snap){
   // ricostruirebbe anche i lettori audio, interrompendo un vocale in ascolto.
   // renderPage() resta come ripiego, se la chat non e' quella a schermo.
   if(chatVisible&&!aggiornaListaChat())renderPage();
-});
+}
 
 // Ogni sera (vedi resetChatSerale in functions/index.js) la chat riparte
 // pulita: i messaggi restano tutti nello storico (non vengono cancellati),
 // ma di default se ne mostrano solo quelli successivi a questo momento.
 export const chatResetAtRef=_realDb.ref("chat/resetAt");
 export let chatResetAt=0;
-_ascolta(chatResetAtRef,"azzeramento chat",function(snap){
+function _onChatResetAt(snap){
   chatResetAt=snap.val()||0;
   const chatVisible=(currentScreen==="dashboard"&&window.activeDashTab==="chat")
     ||(currentScreen==="station"&&window._stationChatOpen);
   if(chatVisible)renderPage();
-});
+}
 
 // Chat esterna (solo testo): stesso schema della chat con le postazioni,
 // ma reset alle 23:59 invece che alle 20:00 (vedi resetChatEsternaSerale).
-// Per postazioni/operatori normali questi listener falliscono in silenzio
-// (permission_denied, vedi database.rules.json) - non hanno mai accesso.
 export let chatEsternaMessages={};
-_ascolta(chatEsternaRef.limitToLast(200),"chat esterna",function(snap){
+function _onChatEsterna(snap){
   chatEsternaMessages=snap.val()||{};
   if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna")renderPage();
-});
+}
 export const chatEsternaResetAtRef=_realDb.ref("chatEsterna/resetAt");
 export let chatEsternaResetAt=0;
-_ascolta(chatEsternaResetAtRef,"azzeramento chat esterna",function(snap){
+function _onChatEsternaResetAt(snap){
   chatEsternaResetAt=snap.val()||0;
   if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna")renderPage();
-});
+}
+
+// Le chat si ascoltano quando si sa chi siamo, non al caricamento della pagina.
+//
+// Prima gli ascolti partivano subito: senza una sessione il database rispondeva
+// di no, e un ascolto rifiutato e' finito, non riprova da solo dopo l'accesso.
+// Un tablet appena attivato o un coordinatore appena entrato avevano la chat
+// vuota e la radio muta finche' qualcuno non ricaricava la pagina.
+export function _chatPerRuolo(ruolo){
+  return {
+    interna:["station","admin","coordinator"].indexOf(ruolo)>=0,
+    esterna:["admin","coordinator","cp","forze_ordine"].indexOf(ruolo)>=0
+  };
+}
+var _chatAscolti=[],_chatRuolo=null;
+function _ascoltaChat(ruolo){
+  if(ruolo===_chatRuolo)return;
+  _chatAscolti.forEach(function(ref){ref.off();});
+  _chatAscolti=[];_chatRuolo=ruolo;
+  chatMessages={};chatEsternaMessages={};_seenChatIds=null;
+  var apre=function(ref,nome,cb){_chatAscolti.push(ref);_ascolta(ref,nome,cb);};
+  var quali=_chatPerRuolo(ruolo);
+  if(quali.interna){
+    apre(chatRef.limitToLast(200),"chat",_onChat);
+    apre(chatResetAtRef,"azzeramento chat",_onChatResetAt);
+  }
+  if(quali.esterna){
+    apre(chatEsternaRef.limitToLast(200),"chat esterna",_onChatEsterna);
+    apre(chatEsternaResetAtRef,"azzeramento chat esterna",_onChatEsternaResetAt);
+  }
+}
 
 // Valida sessione Firebase Auth in background al caricamento
 // Se il token è scaduto o il localStorage è stato manipolato, revoca l'accesso
@@ -1221,6 +1273,7 @@ _ascolta(chatEsternaResetAtRef,"azzeramento chat esterna",function(snap){
             var a=_getAuth();
             if(!a||a.currentUser!==user)return; // nel frattempo la sessione e' cambiata
             var c=(res&&res.claims)||{};
+            _ascoltaChat(c.role||null);
             if(c.role==="station"&&c.station){
               _segnalazioniAscolto=reportsPostazioneRef.child(String(c.station));
               _ascolta(_segnalazioniAscolto,"segnalazioni della postazione",_onReportsSnapshot);
@@ -1249,11 +1302,13 @@ _ascolta(chatEsternaResetAtRef,"azzeramento chat esterna",function(snap){
           user.getIdTokenResult(true).then(function(res){
             window.userRole=(res.claims&&res.claims.role)||null;
             window.isAdmin=window.userRole==="admin";
+            _ascoltaChat(window.userRole);
             _ascoltaTurni();
             if(currentScreen==="dashboard")renderPage();
           }).catch(function(){window.userRole=null;window.isAdmin=false;});
         }else{
           stationDevicesData={};
+          _ascoltaChat(null);
           window.reportsData={};
           window._reportsPrimed=false;
           window.userRole=null;

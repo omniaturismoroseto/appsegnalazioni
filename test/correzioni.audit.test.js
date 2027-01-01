@@ -9,18 +9,25 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { titoloSegnalazione } from "../functions/titolo.js";
+import { idDispositivoValido } from "../functions/idDispositivo.js";
+import { _chatPerRuolo, _schedaCambiata } from "../js/core.js";
 
 const RADICE = join(import.meta.dirname, "..");
 const leggi = (p) => readFileSync(join(RADICE, p), "utf8");
 const REGOLE = JSON.parse(leggi("database.rules.json")).rules;
 
+// Il ruolo scritto nel token non basta: la scheda del tablet dev'essere ancora
+// abilitata, e per quella postazione.
+const SCHEDA = "root.child('stationDevices').child(auth.uid)";
+const TABLET_ATTIVO = "!auth.uid.contains('/') && " + SCHEDA + ".child('enabled').val() === true && " + SCHEDA + ".child('station').val() + '' === auth.token.station";
+
 describe("regole: chi senza account crea una segnalazione non comanda la sirena", () => {
   const v = REGOLE.reports.$reportId[".validate"];
   it("'minore in acqua' (sirena a schermo intero) solo da una postazione", () => {
-    expect(v).toContain("newData.child('childCase/inAcqua').val() !== true || data.child('childCase/inAcqua').val() === true || (auth != null && auth.token.role === 'station')");
+    expect(v).toContain("newData.child('childCase/inAcqua').val() !== true || data.child('childCase/inAcqua').val() === true || (auth != null && auth.token.role === 'station' && " + TABLET_ATTIVO + ")");
   });
   it("allarme rapido solo da una postazione", () => {
-    expect(v).toContain("newData.child('quickAlert').val() !== true || data.child('quickAlert').val() === true || (auth != null && auth.token.role === 'station')");
+    expect(v).toContain("newData.child('quickAlert').val() !== true || data.child('quickAlert').val() === true || (auth != null && auth.token.role === 'station' && " + TABLET_ATTIVO + ")");
   });
   it("niente 'presa in carico' gia' alla creazione (fermerebbe le ripetizioni)", () => {
     expect(v).toContain("(!newData.hasChild('presaInCarico') || data.exists())");
@@ -145,5 +152,51 @@ describe("tablet Android: l'identita' non si copia con un backup", () => {
     expect(m).toContain('android:allowBackup="false"');
     expect(m).toContain('android:dataExtractionRules="@xml/regole_estrazione_dati"');
     expect(existsSync(join(RADICE, "android-app/android/app/src/main/res/xml/regole_estrazione_dati.xml"))).toBe(true);
+  });
+});
+
+describe("un tablet vale solo finche' la sua scheda e' attiva", () => {
+  it("l'identificativo del dispositivo e' un nome, non un percorso", () => {
+    for (const buono of ["3f0c2b1e-8a4d-4c6e-9b7a-1d2e3f4a5b6c", "kiosk_12"]) expect(idDispositivoValido(buono)).toBe(true);
+    for (const no of ["a/versioneWeb", "../x", "a.b", "", " ", "a\n", null, undefined, 12, {}, "x".repeat(129)]) {
+      expect(idDispositivoValido(no)).toBe(false);
+    }
+  });
+  it("la scheda creata senza account non puo' contenere oggetti annidati", () => {
+    const v = REGOLE.stationDevices.$deviceId[".validate"];
+    expect(v).toContain("newData.child('versioneWeb').isString()");
+    expect(v).toContain("newData.child('batteria').isNumber()");
+  });
+  it("ogni permesso dato al ruolo station controlla la scheda del tablet", () => {
+    const nudi = [];
+    const gira = (nodo, percorso) => Object.entries(nodo).forEach(([k, e]) => {
+      if (typeof e === "object") return gira(e, percorso + "/" + k);
+      if (percorso === "/stationDevices/$deviceId") return; // la propria scheda
+      // .indexOn e' un nome; nei .validate della chat il ruolo limita la firma,
+      // e il permesso lo ha gia' dato (o negato) la regola .write accanto.
+      if (typeof e !== "string" || (percorso.startsWith("/chat/") && k === ".validate")) return undefined;
+      return e.split(/auth\.token\.role ===? 'station'/).slice(1).forEach((coda) => {
+        if (!coda.startsWith(" && " + TABLET_ATTIVO)) nudi.push(percorso + "/" + k);
+      });
+    });
+    gira(REGOLE, "");
+    expect(nudi).toEqual([]);
+    expect(REGOLE.config.turniOggi.postazioni.$num[".read"]).toContain(TABLET_ATTIVO);
+  });
+  it("il pannello si accorge se e' stato disattivato, eliminato o spostato", () => {
+    expect(_schedaCambiata({ enabled: true, station: "12" }, "12")).toBe(false);
+    expect(_schedaCambiata({ enabled: true, station: 12 }, "12")).toBe(false);
+    expect(_schedaCambiata({ enabled: false, station: "12" }, "12")).toBe(true);
+    expect(_schedaCambiata({ enabled: true, station: "13" }, "12")).toBe(true);
+    expect(_schedaCambiata(null, "12")).toBe(true);
+  });
+});
+
+describe("la chat si ascolta dopo l'accesso, e solo chi puo' leggerla", () => {
+  it("ogni ruolo ascolta le chat che le regole gli lasciano leggere", () => {
+    for (const ruolo of ["station", "admin", "coordinator", "cp", "forze_ordine", "operator", null]) {
+      const puo = (nodo) => new RegExp("role == '" + ruolo + "'").test(REGOLE[nodo].messages[".read"]);
+      expect(_chatPerRuolo(ruolo)).toEqual({ interna: puo("chat"), esterna: puo("chatEsterna") });
+    }
   });
 });

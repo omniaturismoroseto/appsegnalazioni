@@ -86,8 +86,8 @@ describe("le regole del database non si accontentano di un account", () => {
     // Le postazioni NON leggono l'elenco completo: leggono la copia ridotta
     // della propria zona in reportsPostazione (vedi functions/copiaPostazione.js).
     expect(lettura).not.toContain("'station'");
-    expect(REGOLE.rules.reportsPostazione.$num[".read"]).toBe(
-      "auth != null && auth.token.role === 'station' && auth.token.station === $num"
+    expect(REGOLE.rules.reportsPostazione.$num[".read"]).toMatch(
+      /^auth != null && auth\.token\.role === 'station' && .* && auth\.token\.station === \$num$/
     );
   });
 
