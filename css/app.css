@@ -589,7 +589,7 @@ button.st-striscia{cursor:pointer}
    che dovevano, e l'elenco delle postazioni avvisate ha bisogno di tutta la
    riga. Su un telefono stretto, con le icone al loro posto, quel messaggio
    andava a tre righe e veniva tagliato dal bordo del pulsante. */
-.st-em__btn.is-esito .st-em__ico{display:none}
+.st-em__btn.is-esito .st-em__ico,.st-em__btn.is-esito .st-em__fill{display:none}
 .st-em__parola{font-size:var(--st-em-parola);font-weight:800;letter-spacing:.04em}
 /* Il secondo rigo dice cosa fare, e durante la pressione dice cosa sta
    succedendo: e' l'unico dei due che cambia. */
