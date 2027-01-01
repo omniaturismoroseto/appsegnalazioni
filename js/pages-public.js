@@ -1,6 +1,7 @@
-import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, enableOperatorPush, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, callEmergency112, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationMode } from "./core.js";
+import { FLAG_COLORS, PHONE, TYPES, WA_NOTIFY, ZONES, _escapeHtml, _activateStationMode, _checkForActiveAlerts, _checkServiceOrEmergency, _getAuth, enableOperatorPush, _openAnnegamentoAlert, _userGpsAcc, _userLat, _userLng, addReport, callEmergency112, currentScreen, flagsData, fmt, fmtDist, isServiceActive, isStagioneAttiva, nearestDAE, nearestDAEDist, nearestDist, nearestStation, render, renderPage, requestGPS, resizeImg, romeNow, sendWANotify, stagioneData, stationMode } from "./core.js";
 import { degToCompass, fetchMeteoMarine, knotsFromKmh, renderMeteoCard } from "./meteo.js";
 import { _renderDeviceActivation } from "./device.js";
+import { seguiInvio } from "./invio.js";
 import { STATION_APP } from "./core.js";
 
 // ===================== ONBOARDING AL PRIMO AVVIO =====================
@@ -1501,7 +1502,12 @@ export function renderSubmit(page){
     }
     submitBtn.disabled=true;submitBtn.textContent="Invio...";
     const r={id:Date.now(),type,sub,zone,notes,author,phone:phone||null,role:stationMode?"station":(window.currentRole||"public"),ts:new Date().toISOString(),status:"aperta",photo:photo||null,gps:(_userLat!==null)?{lat:_userLat,lng:_userLng,acc:_userGpsAcc}:null};
-    addReport(r).then(()=>{if(!stationMode)sendWANotify(r);render("done");})
+    seguiInvio(addReport(r),{lento:()=>{submitBtn.textContent="In attesa della rete…";}}).then(esito=>{
+      // Arrivata in ritardo: se intanto l'utente e' andato altrove non lo si
+      // strappa dalla pagina, e WhatsApp non si apre da solo fuori tempo.
+      if(!esito.tardi&&!stationMode)sendWANotify(r);
+      if(currentScreen==="submit")render("done");
+    })
     .catch(e=>{submitBtn.disabled=false;submitBtn.textContent="Invia segnalazione";alert("Errore: "+e.message);});
   });
   wrap.appendChild(submitBtn);
@@ -1738,10 +1744,12 @@ export function renderMinoreForm(page,direction){
         matchedKey:null
       }
     };
-    addReport(r).then(ref=>{
+    const schermata=currentScreen;
+    seguiInvio(addReport(r),{lento:()=>{submit.textContent="In attesa della rete\u2026";}}).then(esito=>{
+      const ref=esito.valore;
       _lastChildKey=ref&&ref.key?ref.key:null;
-      sendWANotify(r);
-      render("minore-done");
+      if(!esito.tardi)sendWANotify(r);
+      if(currentScreen===schermata)render("minore-done");
     }).catch(e=>{submit.disabled=false;submit.textContent=perso?"\uD83D\uDEA8 DIRAMA ALLERTA":"\u2714 SEGNALA RITROVAMENTO";alert("Errore: "+e.message);});
   });
   w.appendChild(submit);

@@ -15,8 +15,9 @@
 //    nome e un numero di telefono non si possono indovinare, il resto si'.
 //  - Il messaggio lo compone l'app, non il bagnino. Dettare un annuncio chiaro
 //    mentre qualcuno urla e' proprio la cosa che riesce peggio.
-import { addReport, emergencyContactsRef, render, resizeImg, zonaPostazione, _escapeHtml } from "./core.js";
+import { addReport, currentScreen, emergencyContactsRef, render, resizeImg, zonaPostazione, _escapeHtml } from "./core.js";
 import { inviaInChat } from "./chat.js";
+import { seguiInvio } from "./invio.js";
 
 const MAX_TESTO_CHAT = 500;   // limite imposto dalle regole del database
 const ULTIMO_PASSO = 5;       // dopo c'e' solo la conferma di invio
@@ -358,18 +359,24 @@ function _manda(btn) {
     },
   }).catch(function () { /* la chat resta la via principale: non blocca l'avviso */ });
 
-  inviaInChat({ text: testo }, function (err) {
-    if (err) {
-      btn.disabled = false;
-      btn.textContent = "Manda a tutte le postazioni";
-      alert("Errore nell'invio: " + err.message);
-      return;
-    }
+  // La foto si prende adesso: se l'invio aspetta la rete, nel frattempo i dati
+  // possono essere quelli di un'altra ricerca.
+  const foto = dati.foto;
+  const ricerca = dati;
+  const inviato = new Promise(function (ok, no) {
+    inviaInChat({ text: testo }, function (err) { if (err) no(err); else ok(); });
+  });
+  seguiInvio(inviato, { cosa: "Allerta", lento: function () { btn.textContent = "In attesa della rete…"; } }).then(function () {
     // La foto va come messaggio a parte: il testo deve poter arrivare anche se
     // l'immagine e' pesante o il suo invio fallisce.
-    if (dati.foto) inviaInChat({ type: "photo", photoData: dati.foto });
+    if (foto) inviaInChat({ type: "photo", photoData: foto });
+    if (dati !== ricerca) return;
     passo = ULTIMO_PASSO + 1;
-    render("minore-protocollo");
+    if (currentScreen === "minore-protocollo") render("minore-protocollo");
+  }, function (err) {
+    btn.disabled = false;
+    btn.textContent = "Manda a tutte le postazioni";
+    alert("Errore nell'invio: " + err.message);
   });
 }
 

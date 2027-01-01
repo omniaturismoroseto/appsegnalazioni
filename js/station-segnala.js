@@ -13,7 +13,8 @@
 // un bagnino vede in servizio. Cio' che resta in comune e' solo il modo di
 // mandare il dato al server (addReport), che e' il punto in cui le due app si
 // parlano davvero.
-import { addReport, emergencyContactsRef, render, resizeImg, zonaPostazione, _escapeHtml } from "./core.js";
+import { addReport, currentScreen, emergencyContactsRef, render, resizeImg, zonaPostazione, _escapeHtml } from "./core.js";
+import { seguiInvio } from "./invio.js";
 import { avviaProtocolloMinore } from "./station-minore.js";
 
 // Sulle emergenze che richiedono il soccorso della postazione vicina la prima
@@ -209,8 +210,8 @@ export function renderSegnalaPostazione(page) {
       photo: foto || null,
       gps: null,
     };
-    addReport(r).then(function () {
-      render("segnala-fatto");
+    seguiInvio(addReport(r), { lento: function () { invia.textContent = "In attesa della rete…"; } }).then(function () {
+      if (currentScreen === "submit") render("segnala-fatto");
     }).catch(function (e) {
       invia.disabled = false;
       invia.textContent = "Invia segnalazione";

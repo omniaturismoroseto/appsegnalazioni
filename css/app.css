@@ -980,3 +980,17 @@ button.st-striscia{cursor:pointer}
 .min-fatto__segno{font-size:52px;line-height:1}
 /* Banner di fine stagione in home (vedi _bannerFineStagione, pages-public.js) */
 .banner-fine-stagione{background:linear-gradient(135deg,#1A3B8C,#2d5fc4);color:#fff;border-radius:var(--radius-lg);padding:20px 18px;margin-bottom:14px;text-align:center;box-shadow:0 4px 14px rgba(26,59,140,.25)}
+
+/* ---- Invio senza rete ----
+   Deve vincere su tutto il resto dello schermo: e' il momento in cui chi ha
+   chiesto aiuto crede, sbagliando, di averlo ottenuto. */
+.inv-avviso{position:fixed;left:0;right:0;bottom:0;z-index:10001;background:#7f1d1d;color:#fff;
+  padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 0 24px rgba(0,0,0,.45);
+  font-size:16px;line-height:1.4;text-align:center}
+.inv-avviso--alto{bottom:auto;top:0}
+.inv-avviso--ok{background:#166534;font-weight:800}
+.inv-titolo{font-size:19px;font-weight:800}
+.inv-testo{margin:6px auto 12px;max-width:60ch}
+.inv-numeri{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:560px;margin:0 auto}
+.inv-chiama{display:flex;align-items:center;justify-content:center;min-height:56px;padding:6px;border-radius:12px;
+  background:#fff;color:#7f1d1d;font-size:16px;font-weight:800;text-decoration:none}

@@ -1,6 +1,7 @@
 import { FLAG_COLORS, STATIONS, postazionePerNumero, _openNoteModal, addReport, flagsData, fmt, render, setFlag, stationEmergenciesRef, stationMode, stationNotesData, zonaPostazione } from "./core.js";
 import { renderChatPanel, createRadioRecorder } from "./chat.js";
 import { icona as _icona } from "./icone.js";
+import { seguiInvio } from "./invio.js";
 
 // Le icone stanno in un modulo loro: le usa anche la schermata delle
 // segnalazioni aperte, e tenerne due copie era la strada sicura per ritrovarsi
@@ -138,6 +139,25 @@ function _bagninoInTurno(num){
   if(t.data!==oggi)return null;
   const p=t.postazioni[String(num)];
   return (p&&p.adesso)||null;
+}
+
+// A che punto e' l'allarme. Sta fuori dal pannello perche' il pannello si
+// ridisegna da solo (un messaggio, una bandiera, la rete che torna): con lo
+// stato dentro, a meta' invio ricompariva un pulsante come nuovo, e un secondo
+// tocco avrebbe mandato un secondo allarme.
+let _emStato=null;
+function _emMostra(stato){
+  _emStato=stato;
+  const btn=document.querySelector("#_stEmergencyBar .st-em__btn");
+  if(!btn)return;
+  const s=stato||{parola:"EMERGENZA",hint:"tieni premuto"};
+  btn.querySelector(".st-em__parola").textContent=s.parola;
+  btn.querySelector(".st-em__hint").textContent=s.hint;
+  btn.classList.toggle("is-esito",!!s.esito);
+  if(!stato){
+    const fill=btn.querySelector(".st-em__fill");
+    fill.style.transition="width .15s linear";fill.style.width="0%";
+  }
 }
 
 export function renderStationPanel(page){
@@ -360,50 +380,52 @@ export function renderStationPanel(page){
   emBtn.appendChild(_icona("emergenza","st-em__ico"));
   emBar.appendChild(emBtn);
 
+  if(_emStato)_emMostra(_emStato);
+
   // Le due righe si scrivono separatamente. Prima la scritta era una sola e si
   // sostituiva con textContent: con due righe quello le cancellerebbe entrambe,
   // portandosi via anche la struttura.
-  // "esito" e' lo stato di quattro secondi dopo l'invio: la scritta diventa il
-  // resoconto e le icone si tolgono per farle posto.
-  function emDici(parola,hint,esito){
+  // "esito" (vedi _emMostra) e' lo stato di quattro secondi dopo l'invio: la
+  // scritta diventa il resoconto e le icone si tolgono per farle posto.
+  function emDici(parola,hint){
     emParola.textContent=parola;
     emHint.textContent=hint;
-    emBtn.classList.toggle("is-esito",!!esito);
   }
 
   const HOLD_MS=1500;
-  let holdTimer=null,holdStart=0,sent=false;
+  let holdTimer=null;
   function holdCancel(){
     if(holdTimer){clearTimeout(holdTimer);holdTimer=null;}
     emFill.style.transition="width .15s linear";emFill.style.width="0%";
     emDici("EMERGENZA","tieni premuto");
   }
   function holdStart_(){
-    if(sent)return;
-    holdStart=Date.now();
+    if(_emStato)return;
     emFill.style.transition="width "+HOLD_MS+"ms linear";
     requestAnimationFrame(function(){emFill.style.width="100%";});
     emDici("EMERGENZA","rilascia per annullare…");
     holdTimer=setTimeout(function(){
-      sent=true;
-      emDici("EMERGENZA","invio in corso…");
+      holdTimer=null;
+      _emMostra({parola:"EMERGENZA",hint:"invio in corso…"});
       const {north,south}=_stationNeighborsClient(num);
-      _sendStationEmergency(num,zoneStr).then(function(){
+      seguiInvio(_sendStationEmergency(num,zoneStr),{cosa:"Emergenza",inAlto:true,lento:function(){
+        _emMostra({parola:"NON INVIATO",hint:"manca la rete · chiama il 112",esito:true});
+      }}).then(function(){
         const names=function(arr){return arr.map(function(s){return "P."+s.num;}).join(", ")||"nessuna";};
         // A cose fatte la parola grande cambia: "EMERGENZA" sopra un elenco di
         // postazioni avvisate direbbe che sta ancora per succedere qualcosa.
-        emDici("✅ ALLARME INVIATO","nord: "+names(north)+" · sud: "+names(south)+" · centro operativo",true);
-        setTimeout(function(){sent=false;holdCancel();},4000);
+        _emMostra({parola:"✅ ALLARME INVIATO",hint:"nord: "+names(north)+" · sud: "+names(south)+" · centro operativo",esito:true});
+        setTimeout(function(){_emMostra(null);},4000);
       }).catch(function(e){
-        emDici("ERRORE","allarme non inviato: "+e.message,true);
-        setTimeout(function(){sent=false;holdCancel();},4000);
+        _emMostra({parola:"ERRORE",hint:"allarme non inviato: "+e.message,esito:true});
+        setTimeout(function(){_emMostra(null);},4000);
       });
     },HOLD_MS);
   }
   emBtn.addEventListener("pointerdown",function(e){e.preventDefault();holdStart_();});
-  emBtn.addEventListener("pointerup",function(){if(!sent)holdCancel();});
-  emBtn.addEventListener("pointerleave",function(){if(!sent)holdCancel();});
-  emBtn.addEventListener("pointercancel",function(){if(!sent)holdCancel();});
+  emBtn.addEventListener("pointerup",function(){if(!_emStato)holdCancel();});
+  emBtn.addEventListener("pointerleave",function(){if(!_emStato)holdCancel();});
+  emBtn.addEventListener("pointercancel",function(){if(!_emStato)holdCancel();});
 
   if(!window._stClockInterval){
     window._stClockInterval=setInterval(function(){
