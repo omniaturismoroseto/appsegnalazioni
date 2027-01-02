@@ -1642,14 +1642,16 @@ export function renderMinoreForm(page,direction){
   const fieldStyle="width:100%;padding:11px 13px;border:1px solid var(--border);border-radius:10px;font-size:15px;background:var(--bg);color:var(--text);margin-bottom:12px;box-sizing:border-box";
   const lab=(t)=>{const l=document.createElement("label");l.style.cssText="display:block;font-size:12.5px;font-weight:700;color:var(--text);margin:0 0 5px";l.textContent=t;return l;};
 
+  // Le lunghezze tengono nota, autore e telefono sotto i limiti delle regole del
+  // database: oltre, l'allerta sarebbe rifiutata con un errore incomprensibile.
   w.appendChild(lab("Et\u00e0 approssimativa"));
-  const ageEl=document.createElement("input");ageEl.type="text";ageEl.placeholder="es. circa 5 anni";ageEl.style.cssText=fieldStyle;w.appendChild(ageEl);
+  const ageEl=document.createElement("input");ageEl.type="text";ageEl.maxLength=40;ageEl.placeholder="es. circa 5 anni";ageEl.style.cssText=fieldStyle;w.appendChild(ageEl);
 
   w.appendChild(lab("Abbigliamento e colore costume"));
-  const clothEl=document.createElement("textarea");clothEl.rows=2;clothEl.placeholder="es. maglietta gialla, costume rosso, sandali blu";clothEl.style.cssText=fieldStyle+";resize:vertical";w.appendChild(clothEl);
+  const clothEl=document.createElement("textarea");clothEl.rows=2;clothEl.maxLength=600;clothEl.placeholder="es. maglietta gialla, costume rosso, sandali blu";clothEl.style.cssText=fieldStyle+";resize:vertical";w.appendChild(clothEl);
 
   w.appendChild(lab("Nome del bambino (facoltativo)"));
-  const nameEl=document.createElement("input");nameEl.type="text";nameEl.placeholder="se conosciuto";nameEl.style.cssText=fieldStyle;w.appendChild(nameEl);
+  const nameEl=document.createElement("input");nameEl.type="text";nameEl.maxLength=80;nameEl.placeholder="se conosciuto";nameEl.style.cssText=fieldStyle;w.appendChild(nameEl);
 
   // Dati di chi segnala (per essere ricontattato dagli operatori)
   const contactHead=document.createElement("p");
@@ -1658,10 +1660,10 @@ export function renderMinoreForm(page,direction){
   w.appendChild(contactHead);
 
   w.appendChild(lab("Il tuo nome e cognome"));
-  const reporterEl=document.createElement("input");reporterEl.type="text";reporterEl.placeholder="es. Mario Rossi";reporterEl.style.cssText=fieldStyle;w.appendChild(reporterEl);
+  const reporterEl=document.createElement("input");reporterEl.type="text";reporterEl.maxLength=60;reporterEl.placeholder="es. Mario Rossi";reporterEl.style.cssText=fieldStyle;w.appendChild(reporterEl);
 
   w.appendChild(lab("Il tuo numero di telefono *"));
-  const phoneEl=document.createElement("input");phoneEl.type="tel";phoneEl.inputMode="tel";phoneEl.placeholder="es. 333 1234567 (obbligatorio)";phoneEl.style.cssText=fieldStyle;w.appendChild(phoneEl);
+  const phoneEl=document.createElement("input");phoneEl.type="tel";phoneEl.maxLength=30;phoneEl.inputMode="tel";phoneEl.placeholder="es. 333 1234567 (obbligatorio)";phoneEl.style.cssText=fieldStyle;w.appendChild(phoneEl);
   const phoneNote=document.createElement("p");phoneNote.style.cssText="font-size:11px;color:var(--text3);margin:-6px 0 14px;line-height:1.4";
   phoneNote.textContent="\u260E\uFE0F Obbligatorio: lascia un recapito raggiungibile, i bagnini potrebbero doverti richiamare subito.";w.appendChild(phoneNote);
 
@@ -1710,7 +1712,7 @@ export function renderMinoreForm(page,direction){
     const cloth=clothEl.value.trim();
     if(!cloth&&!ageEl.value.trim()){alert("Inserisci almeno l'et\u00e0 o l'abbigliamento per riconoscere il bambino.");return;}
     const reporterPhoneVal=phoneEl.value.trim();
-    if(reporterPhoneVal.replace(/\D/g,"").length<8){alert("\u260E\uFE0F Inserisci un numero di telefono valido.\n\n\u00c8 obbligatorio: i bagnini devono poterti richiamare subito durante la ricerca.");phoneEl.focus();return;}
+    if(!_telefonoValido(reporterPhoneVal)){alert("\u260E\uFE0F Inserisci un numero di telefono valido.\n\n\u00c8 obbligatorio: i bagnini devono poterti richiamare subito durante la ricerca.");phoneEl.focus();return;}
     var pc=document.getElementById("minorePrivacyCheck");
     if(pc&&!pc.checked){alert("Devi accettare l\u2019informativa privacy per inviare la segnalazione.");pc.focus();return;}
     if(_userLat===null&&!_minoreGpsWarned){

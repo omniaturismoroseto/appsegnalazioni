@@ -1,4 +1,5 @@
 import { renderStationPanel, renderAttivazione } from "./pages-station.js";
+import { ridisegnaQuandoPuoi, ridisegnata } from "./bozza.js";
 import { renderSegnalazioniAperte } from "./station-segnalazioni.js";
 import { _chatDeviceId, _chatMsgAddressedToMe, _onIncomingChatAudio, aggiornaListaChat } from "./chat.js";
 
@@ -704,7 +705,7 @@ export function _openNoteModal(stationNum, stationName, existingNote){
     overlay.remove();
     refreshMarkers();
     if(currentScreen==="home")renderPage();
-    if(currentScreen==="dashboard"&&window.activeDashTab==="note")renderPage();
+    if(currentScreen==="dashboard"&&window.activeDashTab==="note")ridisegnaQuandoPuoi(renderPage);
   });
   btns.appendChild(cancelBtn);
   btns.appendChild(saveBtn);
@@ -939,8 +940,9 @@ export function _purgeExpiredChildPhotos(){
 // Avanzamento automatico dei timer dei casi minore aperti nella dashboard
 setInterval(function(){
   if(currentScreen!=="dashboard"||window.currentRole!=="operator")return;
+  if((window.activeDashTab||"segnalazioni")!=="segnalazioni")return; // i cronometri stanno solo li'
   var hasOpenChild=Object.values(window.reportsData||{}).some(function(r){return r&&r.childCase&&r.status==="aperta";});
-  if(hasOpenChild)renderPage();
+  if(hasOpenChild)ridisegnaQuandoPuoi(renderPage);
 },30000);
 // Chi ascolta cosa, e non e' un dettaglio tecnico: il nome del bagnino lo
 // vedono solo il centro operativo e il coordinatore. Una postazione legge una
@@ -1009,8 +1011,8 @@ export function _ascoltaTurni(){
     window.turniOggiData=(stationMode&&v)
       ? {data:v.data||null,postazioni:_unaRiga(String(stationMode),v)}
       : v;
-    if(currentScreen==="station")renderPage();
-    if(currentScreen==="dashboard")renderPage();
+    if(currentScreen==="station")ridisegnaQuandoPuoi(renderPage);
+    if(currentScreen==="dashboard")ridisegnaQuandoPuoi(renderPage);
   },function(){ /* non autorizzato o offline: nessun nome, il resto funziona */ });
 }
 function _unaRiga(num,v){var o={};o[num]=v;return o;}
@@ -1022,7 +1024,7 @@ _ascolta(stationNotesRef,"note di postazione",function(snap){
   try{localStorage.setItem("fb_stationNotes",JSON.stringify(raw));}catch(e){}
   refreshMarkers();
   if(currentScreen==="home")renderPage();
-  if(currentScreen==="station")renderPage();
+  if(currentScreen==="station")ridisegnaQuandoPuoi(renderPage);
   // Note tab: no auto-rerender to avoid losing keyboard/input
   if(currentScreen==="dashboard"&&window.activeDashTab==="note")_refreshNotePanel();
 });
@@ -1040,8 +1042,8 @@ _ascolta(flagsRef,"bandiere",snap=>{
   refreshMarkers();
   renderMapLegend();
   if(currentScreen==="home")renderPage();
-  if(currentScreen==="station")renderPage();
-  if(currentScreen==="dashboard"&&window.activeDashTab==="bandiere")renderPage();
+  if(currentScreen==="station")ridisegnaQuandoPuoi(renderPage);
+  if(currentScreen==="dashboard"&&window.activeDashTab==="bandiere")ridisegnaQuandoPuoi(renderPage);
 });
 
 _ascolta(postazioniRef,"postazioni",function(snap){
@@ -1056,10 +1058,10 @@ _ascolta(postazioniRef,"postazioni",function(snap){
   _ricalcolaBandiere();
   refreshMarkers();
   renderMapLegend();
-  if(currentScreen==="home"||currentScreen==="station")renderPage();
+  if(currentScreen==="home"||currentScreen==="station")ridisegnaQuandoPuoi(renderPage);
   // Sul tab Postazioni ci pensa il pannello stesso: ridisegnarlo qui
   // butterebbe via una modifica a meta'.
-  if(currentScreen==="dashboard"&&window.activeDashTab!=="postazioni")renderPage();
+  if(currentScreen==="dashboard"&&window.activeDashTab!=="postazioni")ridisegnaQuandoPuoi(renderPage);
 });
 
 // Una sospensione che inizia o finisce stanotte deve valere domattina anche
@@ -1130,9 +1132,9 @@ function _onReportsSnapshot(snap){
     _checkForActiveAlerts();
   }
   refreshMarkers();
-  if(currentScreen==="dashboard")renderPage();
+  if(currentScreen==="dashboard")ridisegnaQuandoPuoi(renderPage);
   if(currentScreen==="home")renderPage();
-  if(currentScreen==="station")renderPage();
+  if(currentScreen==="station")ridisegnaQuandoPuoi(renderPage);
   // Anche l'elenco della postazione: e' li' che si chiudono le segnalazioni, e
   // una scheda appena chiusa (da qui o dal centro operativo) deve sparire da
   // sola invece di restare a dire "aperta".
@@ -1182,7 +1184,7 @@ function _onChat(snap){
   // Prima si prova ad aggiornare la sola lista: ridisegnare tutta la pagina
   // ricostruirebbe anche i lettori audio, interrompendo un vocale in ascolto.
   // renderPage() resta come ripiego, se la chat non e' quella a schermo.
-  if(chatVisible&&!aggiornaListaChat())renderPage();
+  if(chatVisible&&!aggiornaListaChat())ridisegnaQuandoPuoi(renderPage);
 }
 
 // Ogni sera (vedi resetChatSerale in functions/index.js) la chat riparte
@@ -1194,7 +1196,7 @@ function _onChatResetAt(snap){
   chatResetAt=snap.val()||0;
   const chatVisible=(currentScreen==="dashboard"&&window.activeDashTab==="chat")
     ||(currentScreen==="station"&&window._stationChatOpen);
-  if(chatVisible)renderPage();
+  if(chatVisible&&!aggiornaListaChat())ridisegnaQuandoPuoi(renderPage);
 }
 
 // Chat esterna (solo testo): stesso schema della chat con le postazioni,
@@ -1202,13 +1204,13 @@ function _onChatResetAt(snap){
 export let chatEsternaMessages={};
 function _onChatEsterna(snap){
   chatEsternaMessages=snap.val()||{};
-  if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna")renderPage();
+  if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna"&&!aggiornaListaChat())ridisegnaQuandoPuoi(renderPage);
 }
 export const chatEsternaResetAtRef=_realDb.ref("chatEsterna/resetAt");
 export let chatEsternaResetAt=0;
 function _onChatEsternaResetAt(snap){
   chatEsternaResetAt=snap.val()||0;
-  if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna")renderPage();
+  if(currentScreen==="dashboard"&&window.activeDashTab==="chatEsterna"&&!aggiornaListaChat())ridisegnaQuandoPuoi(renderPage);
 }
 
 // Le chat si ascoltano quando si sa chi siamo, non al caricamento della pagina.
@@ -1289,7 +1291,7 @@ function _ascoltaChat(ruolo){
             if(c.role!=="admin"&&c.role!=="coordinator")return;
             _ascolta(stationDevicesRef,"dispositivi di postazione",function(snap){
               stationDevicesData=snap.val()||{};
-              if(currentScreen==="dashboard"&&window.activeDashTab==="dispositivi")renderPage();
+              if(currentScreen==="dashboard"&&window.activeDashTab==="dispositivi")ridisegnaQuandoPuoi(renderPage);
             });
           }).catch(function(e){console.error("Lettura del ruolo non riuscita:",e);});
           // Ruolo vero: vive nel custom claim del token (role:"operator"/
@@ -1304,7 +1306,7 @@ function _ascoltaChat(ruolo){
             window.isAdmin=window.userRole==="admin";
             _ascoltaChat(window.userRole);
             _ascoltaTurni();
-            if(currentScreen==="dashboard")renderPage();
+            if(currentScreen==="dashboard")ridisegnaQuandoPuoi(renderPage);
           }).catch(function(){window.userRole=null;window.isAdmin=false;});
         }else{
           stationDevicesData={};
@@ -1714,6 +1716,7 @@ export function render(screen){
 }
 export function renderPage(){
   if(!window._appReady)return;
+  ridisegnata();
   const page=document.getElementById("page");page.innerHTML="";
   const _emBar=document.getElementById("_stEmergencyBar");
   if(_emBar)_emBar.style.display=(currentScreen==="station")?"":"none";

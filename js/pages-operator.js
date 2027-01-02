@@ -1,4 +1,5 @@
 import { FLAG_COLORS, STATIONS, _escapeHtml, disableOperatorPush, isStagioneAttiva, postazionePerNumero, TYPES, WA_NOTIFY, _getAuth, _openNoteModal, _registerContactPush, currentScreen, deleteReport, emergencyContactsRef, flagsData, fmt, getFlags, getReports, render, renderPage, resolveReport, saveFlags, setFlag, stationDevicesData, stationDevicesRef, stationNotesData, stationNotesRef } from "./core.js";
+import { bozzaSalvata } from "./bozza.js";
 import { refreshMarkers } from "./map.js";
 import { CHILD_ESCALATE_MIN } from "./pages-public.js";
 import { renderChatPanel } from "./chat.js";
@@ -339,7 +340,7 @@ export function renderDispositivi(page){
     saveBtn.addEventListener("click",function(){
       saveBtn.disabled=true;saveBtn.textContent="Salvataggio…";
       emergencyContactsRef.child(roleKey).update({name:nameInp.value.trim(),phone:phoneInp.value.trim()})
-        .then(function(){saveBtn.textContent="✓ Salvato";setTimeout(function(){saveBtn.disabled=false;saveBtn.textContent="Salva";},1500);})
+        .then(function(){bozzaSalvata(row);saveBtn.textContent="✓ Salvato";setTimeout(function(){saveBtn.disabled=false;saveBtn.textContent="Salva";},1500);})
         .catch(function(e){saveBtn.disabled=false;saveBtn.textContent="Salva";alert("Errore: "+e.message);});
     });
     var pushBtn=document.createElement("button");pushBtn.style.cssText="width:auto;font-size:12px;padding:6px 10px;background:var(--info-bg,var(--bg2));border-color:var(--border2);color:var(--text)";
@@ -379,7 +380,7 @@ export function renderDispositivi(page){
     // markup altrui nella sessione dell'operatore che lo guarda.
     info.innerHTML='<span style="font-size:12.5px">Richiesta del '+fmt(d.requestedAt)+'</span><br><span style="font-size:10.5px;color:var(--text3)">'+_escapeHtml(String(d.userAgent||"").substring(0,60))+'</span>';
     row.appendChild(info);
-    var sel=document.createElement("select");sel.style.cssText="width:auto;padding:6px 8px;font-size:12.5px";
+    var sel=document.createElement("select");sel.dataset.bozza="1";sel.style.cssText="width:auto;padding:6px 8px;font-size:12.5px";
     var ph=document.createElement("option");ph.value="";ph.textContent="Scegli postazione…";sel.appendChild(ph);
     STATIONS.forEach(function(s){var o=document.createElement("option");o.value=String(s.num);o.textContent="P."+s.num+" – "+s.name;sel.appendChild(o);});
     // Se la richiesta arriva gia' con una postazione, l'ha indicata il kiosk che
@@ -403,6 +404,7 @@ export function renderDispositivi(page){
     actBtn.addEventListener("click",function(){
       if(!sel.value){alert("Scegli prima una postazione.");return;}
       actBtn.disabled=true;actBtn.textContent="Attivazione…";
+      bozzaSalvata(row);
       stationDevicesRef.child(deviceId).update({enabled:true,station:sel.value}).catch(function(e){
         actBtn.disabled=false;actBtn.textContent="Attiva";
         alert("Errore: "+e.message);
