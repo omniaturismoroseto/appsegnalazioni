@@ -12,8 +12,8 @@ export function _showOnboarding(){
   var slides=[
     {
       icon:'⚓',
-      title:'Benvenuto in Omnia Segnalazioni',
-      text:'Il sistema digitale di coordinamento per il servizio di salvataggio Adriatic Lifeguard Service.\nRoseto degli Abruzzi — stagione 2026.',
+      title:'Benvenuto in Safe Coast',
+      text:'Un progetto di Omnia ALS: il sistema digitale di coordinamento per il servizio di salvataggio Adriatic Lifeguard Service.\nRoseto degli Abruzzi.',
       color:'#1a5fa8'
     },
     {
